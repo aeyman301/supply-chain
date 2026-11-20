@@ -12,6 +12,7 @@ those rows into Firebase so the ERP can show them.
 | File | Purpose |
 | --- | --- |
 | `sync_maint_firebase.php` | Mirrors the maintenance table into the `maintRequests` Firebase node |
+| `oee_daily.mjs` | Creates missing OEE rows from all imported IPQC and Machine Downtime dates |
 
 The script is **already uploaded** to `/maintenance/form_aduan/` and has been
 run once — the 4 existing records are live in Firebase. All that is left is the
@@ -46,6 +47,37 @@ cron job below.
 
    Append `?debug=1` in a browser to see the PHP version, extensions and the
    exact column list it selected.
+
+## Daily OEE row generation
+
+The Production Dashboard's manual **Create OEE rows from downtime** and **Create
+OEE rows from IPQC** actions are also available as a server-side daily job. The
+job runs whether or not anyone has the dashboard open and scans **all imported
+dates**, creating one row for each missing machine-day found in either source.
+Existing OEE rows are left unchanged. Newly generated rows keep Performance
+flagged as assumed at 100%, matching the dashboard's current seeding behavior.
+
+1. Deployments upload `oee_daily.mjs` to
+   `/home/pnatech/public_html/supply.chain/oee_daily.mjs`. If uploading it
+   separately, place it there using the PNA hosting file-transfer profile.
+2. Run a read-only check once:
+
+   ```
+   node /home/pnatech/public_html/supply.chain/oee_daily.mjs --dry-run
+   ```
+
+   Then run it once without `--dry-run` to backfill existing imported dates.
+   The job requires Node.js 18 or later (for built-in `fetch`).
+3. In cPanel **Cron Jobs**, add a daily schedule (for example 2:00 AM):
+
+   ```
+   0 2 * * * node /home/pnatech/public_html/supply.chain/oee_daily.mjs
+   ```
+
+   The default Firebase database rules currently allow the job without a token.
+   If rules are locked, configure `FIREBASE_DB_TOKEN` in the cron environment
+   (and optionally `FIREBASE_DB_URL`) rather than placing credentials in the
+   public web directory. Cron output reports created row counts and failures.
 
 ## Schema notes
 

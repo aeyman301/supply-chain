@@ -25,6 +25,7 @@ import StockTakePage from "./pages/StockTake";
 import ImportPage from "./pages/Import";
 import SettingsPage from "./pages/Settings";
 import { useTheme } from "./lib/theme";
+import { GradientBackground } from "./components/GlassComponents";
 
 const SUPPLY_CHAIN = "Supply Chain";
 const MAINTENANCE = "Maintenance";
@@ -53,7 +54,6 @@ const NAV = [
   { key: "settings", label: "Settings", icon: "⚙", group: "" },
 ] as const satisfies readonly NavItem[];
 
-// Tabs shown in the mobile bottom bar (max 5)
 const MOBILE_TABS = ["dashboard", "mrp", "po", "inventory", "more"] as const;
 type NavKey = (typeof NAV)[number]["key"];
 
@@ -107,7 +107,7 @@ function NavGroupHeader({
   return (
     <button
       type="button"
-      className={`nav-group ${isFirst ? "first" : ""} ${active && !open ? "has-active" : ""}`}
+      className={`glass-nav-group ${isFirst ? "first" : ""} ${active && !open ? "has-active" : ""}`}
       onClick={onToggle}
       aria-expanded={open}
       title={open ? `Collapse ${group} (${count} pages)` : `Expand ${group} (${count} pages)`}
@@ -139,9 +139,6 @@ function NavButtons({
   const groupHasActive = (group: string) => NAV.some((n) => n.group === group && n.key === page);
   const groupCount = (group: string) => NAV.filter((n) => n.group === group).length;
 
-  // Auto-expand the group holding the active page, but only when the page
-  // actually changes (mobile tab bar, dashboard shortcut, deep link). This
-  // keeps a manual collapse of the group you are currently viewing.
   const lastPage = useRef(page);
   useEffect(() => {
     if (lastPage.current === page) return;
@@ -152,10 +149,6 @@ function NavButtons({
 
   let lastGroup: string | null = null;
   return (
-    // The sidebar is a fixed-height flex column, so the nav itself is the only
-    // thing that can scroll once the list outgrows the viewport. `min-h-0` is
-    // required: without it a flex child refuses to shrink below its content
-    // height, so the list overflows instead of scrolling.
     <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-0.5 pr-0.5">
       {NAV.map((n) => {
         const group = n.group;
@@ -179,7 +172,7 @@ function NavButtons({
             {showDivider && <div className="nav-divider" />}
             {!hidden && (
               <button
-                className={`nav-link ${page === n.key ? "active" : ""}`}
+                className={`glass-nav-link ${page === n.key ? "active" : ""}`}
                 onClick={() => {
                   setPage(n.key);
                   onNavigate?.();
@@ -204,7 +197,6 @@ function Shell() {
   const { theme, toggle } = useTheme();
 
   const rawSettings: Settings = db.settings ?? DEFAULT_SETTINGS;
-  // auto-rolled (or fixed) horizon — single source of truth for every page
   const settings: Settings = {
     ...rawSettings,
     monthlySeries: effectiveMonthlySeries(rawSettings),
@@ -240,15 +232,15 @@ function Shell() {
     settings: <SettingsPage db={db} />,
   };
 
-  // close drawer on tab change (mobile)
   useEffect(() => setDrawer(false), [page]);
 
   const activeLabel = NAV.find((n) => n.key === page)?.label ?? "";
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen glass-page relative">
+      <GradientBackground />
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-56 shrink-0 border-r border-slate-800 bg-slate-900/60 p-3 flex-col sticky top-0 h-screen">
+      <aside className="hidden md:flex w-56 shrink-0 glass-sidebar p-3 flex-col sticky top-0 h-screen">
         <div className="px-2 py-3 mb-2 flex items-center gap-2">
           <img
             src="https://pnatech.com.my/pna%20logo.png"
@@ -263,7 +255,7 @@ function Shell() {
         </div>
         <NavButtons page={page} setPage={setPage} collapsed={collapsed} toggle={toggleGroup} expand={expand} />
         <div className="mt-auto text-xs text-slate-600 px-2">
-          <button className="hover:text-slate-400" onClick={toggle}>
+          <button className="hover:text-slate-400 glass-btn-secondary !py-1 !px-2 w-full" onClick={toggle}>
             {theme === "dark" ? "◐ Light mode" : "◑ Dark mode"}
           </button>
         </div>
@@ -274,7 +266,7 @@ function Shell() {
         <div className="fixed inset-0 z-40 md:hidden" onClick={() => setDrawer(false)}>
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
           <aside
-            className="absolute left-0 top-0 h-full w-64 bg-slate-900 border-r border-slate-800 p-3 flex flex-col"
+            className="absolute left-0 top-0 h-full w-64 glass-sidebar p-3 flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-2 py-3 mb-2 flex items-center gap-2">
@@ -294,7 +286,7 @@ function Shell() {
               expand={expand}
             />
             <div className="mt-auto text-xs text-slate-600 px-2">
-              <button className="hover:text-slate-400" onClick={toggle}>
+              <button className="hover:text-slate-400 glass-btn-secondary !py-1 !px-2 w-full" onClick={toggle}>
                 {theme === "dark" ? "◐ Light mode" : "◑ Dark mode"}
               </button>
             </div>
@@ -305,9 +297,9 @@ function Shell() {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile top bar */}
-        <header className="md:hidden sticky top-0 z-30 bg-slate-900/95 border-b border-slate-800 px-3 py-2 flex items-center gap-2">
+        <header className="md:hidden glass-header px-3 py-2 flex items-center gap-2">
           <button
-            className="btn-secondary !px-2 !py-1"
+            className="glass-btn-secondary !px-2 !py-1"
             aria-label="Open menu"
             onClick={() => setDrawer(true)}
           >
@@ -320,7 +312,7 @@ function Shell() {
         <main className="flex-1 p-3 md:p-6 max-w-[1600px] w-full pb-20 md:pb-6">{pages[page]}</main>
 
         {/* Mobile bottom tab bar */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 border-t border-slate-800 flex">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 glass-sidebar border-t border-white/10 flex">
           {MOBILE_TABS.map((t) => {
             if (t === "more") {
               const inMore = !["dashboard", "mrp", "po", "inventory"].includes(page);

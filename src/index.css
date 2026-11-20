@@ -10,124 +10,496 @@ html.light {
   color-scheme: light;
 }
 
-body {
-  @apply bg-slate-950 text-slate-100;
-}
+/* ==========================================================================
+   GLASSMORPHISM DESIGN SYSTEM
+   ========================================================================== */
 
-html.light body {
-  @apply bg-slate-100 text-slate-900;
-}
-
-@layer components {
-  .card {
-    @apply bg-slate-900 border border-slate-800 rounded-lg p-4;
+/* --- Glass Layer Variants --- */
+@layer utilities {
+  /* Layer 1: Background/Ambient - High blur, very low opacity */
+  .glass-ambient {
+    @apply bg-white/[0.03] backdrop-blur-3xl border border-white/[0.05];
+    -webkit-backdrop-filter: blur(60px);
   }
-  html.light .card {
-    @apply bg-white border-slate-200;
-  }
-
-  .input {
-    @apply bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-sm w-full outline-none focus:border-sky-500 placeholder:text-slate-500;
-  }
-  html.light .input {
-    @apply bg-white border-slate-300 text-slate-900;
+  html.light .glass-ambient {
+    @apply bg-white/[0.08] border-white/[0.1];
   }
 
-  .btn-primary {
-    @apply bg-sky-600 hover:bg-sky-500 text-white rounded px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+  /* Layer 2: Base panels - Medium blur, low opacity */
+  .glass-base {
+    @apply bg-white/[0.06] backdrop-blur-2xl border border-white/[0.08] rounded-2xl;
+    -webkit-backdrop-filter: blur(40px);
   }
-  .btn-secondary {
-    @apply bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded px-3 py-1.5 text-sm transition-colors disabled:opacity-40;
-  }
-  html.light .btn-secondary {
-    @apply bg-slate-200 hover:bg-slate-300 border-slate-300 text-slate-800;
-  }
-  .btn-danger {
-    @apply bg-rose-700 hover:bg-rose-600 text-white rounded px-3 py-1.5 text-sm transition-colors;
+  html.light .glass-base {
+    @apply bg-white/[0.15] border-white/[0.15];
   }
 
-  .nav-link {
-    @apply flex items-center gap-2 px-3 py-2 rounded text-sm text-slate-400 hover:text-white hover:bg-slate-800 transition-colors;
+  /* Layer 3: Primary content - Medium blur, moderate opacity */
+  .glass-primary {
+    @apply bg-white/[0.08] backdrop-blur-2xl border border-white/[0.12] rounded-2xl
+           shadow-[0_4px_24px_rgba(0,0,0,0.15),0_1px_3px_rgba(0,0,0,0.1)];
+    -webkit-backdrop-filter: blur(32px);
   }
-  html.light .nav-link {
-    @apply hover:text-slate-900 hover:bg-slate-200 text-slate-600;
-  }
-  .nav-link.active {
-    @apply bg-sky-900/40 text-sky-300;
-  }
-  html.light .nav-link.active {
-    @apply bg-sky-100 text-sky-700;
+  html.light .glass-primary {
+    @apply bg-white/[0.25] border-white/[0.25]
+           shadow-[0_4px_24px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.05)];
   }
 
-  .nav-group {
-    @apply mt-2 mb-0.5 w-full flex items-center gap-1.5 px-3 py-1.5 rounded text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300 hover:bg-slate-800/60 transition-colors text-left cursor-pointer;
+  /* Layer 4: Elevated panels - Lower blur, higher opacity */
+  .glass-elevated {
+    @apply bg-white/[0.12] backdrop-blur-xl border border-white/[0.18] rounded-2xl
+           shadow-[0_8px_32px_rgba(0,0,0,0.2),0_2px_8px_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.1)];
+    -webkit-backdrop-filter: blur(24px);
   }
-  html.light .nav-group {
-    @apply text-slate-500 hover:text-slate-800 hover:bg-slate-200;
+  html.light .glass-elevated {
+    @apply bg-white/[0.4] border-white/[0.35]
+           shadow-[0_8px_32px_rgba(0,0,0,0.1),0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.2)];
   }
-  .nav-group.first {
-    @apply mt-0;
+
+  /* Layer 5: Modal/Overlay - Lowest blur, highest opacity */
+  .glass-modal {
+    @apply bg-white/[0.15] backdrop-blur-xl border border-white/[0.22] rounded-2xl
+           shadow-[0_16px_48px_rgba(0,0,0,0.3),0_4px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.15)];
+    -webkit-backdrop-filter: blur(20px);
   }
-  .nav-group.has-active {
-    @apply text-sky-400;
+  html.light .glass-modal {
+    @apply bg-white/[0.6] border-white/[0.45]
+           shadow-[0_16px_48px_rgba(0,0,0,0.12),0_4px_16px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.3)];
   }
-  html.light .nav-group.has-active {
+
+  /* Layer 6: Inset/Input - Inner glass effect */
+  .glass-inset {
+    @apply bg-white/[0.04] backdrop-blur-lg border border-white/[0.08] rounded-xl
+           shadow-[inset_0_2px_8px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)];
+    -webkit-backdrop-filter: blur(16px);
+  }
+  html.light .glass-inset {
+    @apply bg-white/[0.12] border-white/[0.15]
+           shadow-[inset_0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.15)];
+  }
+
+  /* --- Border luminosity variants --- */
+  .glass-border-subtle {
+    @apply border-white/[0.08];
+  }
+  html.light .glass-border-subtle {
+    @apply border-white/[0.15];
+  }
+
+  .glass-border-default {
+    @apply border-white/[0.12];
+  }
+  html.light .glass-border-default {
+    @apply border-white/[0.25];
+  }
+
+  .glass-border-luminous {
+    @apply border-white/[0.22];
+  }
+  html.light .glass-border-luminous {
+    @apply border-white/[0.4];
+  }
+
+  .glass-border-accent {
+    @apply border-sky-500/[0.35];
+  }
+  html.light .glass-border-accent {
+    @apply border-sky-600/[0.45];
+  }
+
+  /* --- Edge highlight (top-edge light catch) --- */
+  .glass-edge-highlight::before {
+    content: "";
+    @apply absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent;
+    pointer-events: none;
+  }
+  html.light .glass-edge-highlight::before {
+    @apply via-white/40;
+  }
+
+  /* --- Inner glow for focus states --- */
+  .glass-focus-ring {
+    @apply focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:ring-offset-2 focus:ring-offset-slate-950/80;
+  }
+  html.light .glass-focus-ring {
+    @apply focus:ring-offset-slate-100/80;
+  }
+
+  /* --- Hover brightening effect --- */
+  .glass-hover-brighten {
+    @apply transition-all duration-300 ease-out
+           hover:bg-white/[0.12] hover:border-white/[0.2]
+           hover:shadow-[0_12px_40px_rgba(0,0,0,0.25),0_4px_12px_rgba(0,0,0,0.15)];
+  }
+  html.light .glass-hover-brighten {
+    @apply hover:bg-white/[0.35] hover:border-white/[0.4]
+           hover:shadow-[0_12px_40px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.08)];
+  }
+
+  /* --- Text on glass utilities --- */
+  .glass-text-primary {
+    @apply text-white/95 text-shadow-sm;
+  }
+  html.light .glass-text-primary {
+    @apply text-slate-900/95;
+  }
+
+  .glass-text-secondary {
+    @apply text-white/70;
+  }
+  html.light .glass-text-secondary {
+    @apply text-slate-600/85;
+  }
+
+  .glass-text-muted {
+    @apply text-white/50;
+  }
+  html.light .glass-text-muted {
+    @apply text-slate-500/80;
+  }
+
+  .glass-text-accent {
+    @apply text-sky-300;
+  }
+  html.light .glass-text-accent {
     @apply text-sky-600;
   }
-  .nav-chevron {
-    @apply w-2.5 shrink-0 text-center leading-none;
-  }
-  .nav-group-count {
-    @apply ml-auto text-[9px] font-normal tracking-normal opacity-50 tabular-nums;
-  }
-  .nav-group-dot {
-    @apply w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0;
-  }
-  html.light .nav-group-dot {
-    @apply bg-sky-600;
+
+  /* --- Button variants --- */
+  .glass-btn-primary {
+    @apply glass-elevated glass-border-luminous glass-edge-highlight glass-hover-brighten
+           px-5 py-2.5 text-sm font-semibold glass-text-primary
+           glass-focus-ring active:scale-[0.98]
+           shadow-[0_4px_20px_rgba(14,165,233,0.3),0_2px_8px_rgba(0,0,0,0.2)];
   }
 
-  .nav-divider {
-    @apply mx-3 my-2 border-t border-slate-800;
-  }
-  html.light .nav-divider {
-    @apply border-slate-200;
+  .glass-btn-secondary {
+    @apply glass-primary glass-border-default glass-hover-brighten
+           px-5 py-2.5 text-sm font-medium glass-text-primary
+           glass-focus-ring active:scale-[0.98];
   }
 
-  .page-toolbar {
-    @apply flex items-center justify-between flex-wrap gap-2;
+  .glass-btn-ghost {
+    @apply glass-ambient glass-border-subtle glass-hover-brighten
+           px-4 py-2 text-sm font-medium glass-text-secondary
+           glass-focus-ring active:scale-[0.98];
   }
-  .page-toolbar .input {
-    @apply w-full sm:w-auto sm:max-w-xs;
+
+  .glass-btn-danger {
+    @apply glass-elevated glass-border-luminous glass-hover-brighten
+           px-5 py-2.5 text-sm font-semibold text-rose-300
+           glass-focus-ring active:scale-[0.98]
+           border-rose-500/35 hover:border-rose-500/50
+           shadow-[0_4px_20px_rgba(251,113,133,0.3),0_2px_8px_rgba(0,0,0,0.2)];
+  }
+
+  /* --- Nav link --- */
+  .glass-nav-link {
+    @apply flex items-center gap-3 px-4 py-3 rounded-xl text-sm glass-text-secondary
+           glass-ambient glass-border-subtle glass-hover-brighten
+           transition-all duration-200 ease-out;
+  }
+  .glass-nav-link.active {
+    @apply glass-primary glass-border-luminous glass-text-primary glass-edge-highlight;
+  }
+  .glass-nav-link.active .glass-nav-icon {
+    @apply text-sky-400;
+  }
+
+  .glass-nav-icon {
+    @apply w-5 h-5 text-center transition-colors duration-200;
+  }
+
+  /* --- Nav group header --- */
+  .glass-nav-group {
+    @apply mt-3 mb-1.5 w-full flex items-center gap-2 px-4 py-2 rounded-xl
+           text-[10px] font-semibold uppercase tracking-wider glass-text-muted
+           hover:glass-text-secondary transition-colors duration-200 cursor-pointer;
+  }
+  .glass-nav-group.first {
+    @apply mt-0;
+  }
+  .glass-nav-group.has-active {
+    @apply glass-text-accent;
+  }
+
+  /* --- Badge variants --- */
+  .glass-badge {
+    @apply inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium
+           glass-base glass-border-subtle;
+  }
+  .glass-badge.default { @apply glass-text-secondary; }
+  .glass-badge.danger { @apply text-rose-300 bg-rose-500/10 border-rose-500/20; }
+  .glass-badge.warn { @apply text-amber-300 bg-amber-500/10 border-amber-500/20; }
+  .glass-badge.ok { @apply text-emerald-300 bg-emerald-500/10 border-emerald-500/20; }
+  .glass-badge.info { @apply text-sky-300 bg-sky-500/10 border-sky-500/20; }
+
+  /* --- Table --- */
+  .glass-table {
+    @apply w-full text-sm min-w-[640px];
+  }
+  .glass-table thead tr {
+    @apply text-left text-xs uppercase tracking-wider glass-text-muted border-b border-white/10;
+  }
+  html.light .glass-table thead tr {
+    @apply border-slate-200/50;
+  }
+  .glass-table tbody tr {
+    @apply border-b border-white/5 transition-colors duration-150 hover:bg-white/[0.03];
+  }
+  html.light .glass-table tbody tr {
+    @apply border-slate-200/30 hover:bg-white/[0.08];
+  }
+  .glass-table th,
+  .glass-table td {
+    @apply py-3 px-4 whitespace-nowrap;
+  }
+
+  /* --- Modal --- */
+  .glass-modal-overlay {
+    @apply fixed inset-0 z-50 flex items-center justify-center p-4
+           bg-black/60 backdrop-blur-sm;
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .glass-modal-content {
+    @apply glass-modal w-full sm:max-w-lg max-h-[92vh] overflow-y-auto;
+  }
+  .glass-modal-content.wide {
+    @apply sm:max-w-4xl;
+  }
+  .glass-modal-content.full {
+    @apply sm:max-w-[90vw] max-h-[95vh];
+  }
+
+  /* --- Layout layers --- */
+  .glass-sidebar {
+    @apply glass-elevated border-r border-white/10;
+  }
+  html.light .glass-sidebar {
+    @apply border-slate-200/50;
+  }
+
+  .glass-header {
+    @apply glass-ambient border-b border-white/10 sticky top-0 z-30;
+  }
+  html.light .glass-header {
+    @apply border-slate-200/50;
+  }
+
+  .glass-page {
+    @apply bg-gradient-to-br from-slate-950 via-slate-900/80 to-slate-950;
+  }
+  html.light .glass-page {
+    @apply bg-gradient-to-br from-slate-50 via-white to-slate-100;
+  }
+
+  /* --- Floating orbs --- */
+  .glass-orb {
+    @apply absolute rounded-full pointer-events-none will-change-transform
+           blur-[100px] opacity-30 animate-float;
+  }
+
+  /* --- Form inputs --- */
+  .glass-input {
+    @apply glass-inset glass-border-subtle glass-text-primary
+           w-full px-4 py-3 text-sm
+           placeholder:glass-text-muted
+           glass-focus-ring
+           transition-all duration-200
+           hover:glass-border-default
+           focus:glass-border-accent
+           focus:shadow-[0_0_0_3px_rgba(14,165,233,0.15),inset_0_2px_8px_rgba(0,0,0,0.15)];
+  }
+  html.light .glass-input {
+    @apply focus:shadow-[0_0_0_3px_rgba(14,165,233,0.1),inset_0_2px_8px_rgba(0,0,0,0.08)];
+  }
+
+  /* --- Select --- */
+  .glass-select {
+    @apply glass-input appearance-none bg-no-repeat bg-right pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  /* --- Checkbox/Radio --- */
+  .glass-checkbox {
+    @apply relative w-5 h-5 glass-inset glass-border-subtle rounded-sm
+           appearance-none cursor-pointer
+           checked:bg-sky-500 checked:border-sky-500
+           checked:after:content-[''] checked:after:absolute checked:after:top-1/2 checked:after:left-1/2
+           checked:after:-translate-y-1/2 checked:after:-translate-x-1/2 checked:after:w-1.5 checked:after:h-1.5
+           checked:after:rounded-full checked:after:bg-white
+           transition-all duration-200 hover:glass-border-default;
+  }
+
+  /* --- Scrollbar --- */
+  ::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-white/10 rounded-full;
+  }
+  html.light ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300/50;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-white/20;
+  }
+  html.light ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400/50;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-corner {
+    @apply bg-transparent;
+  }
+
+  /* --- Focus visible --- */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-sky-500/50 ring-offset-2 ring-offset-slate-950;
+  }
+  html.light *:focus-visible {
+    @apply ring-offset-slate-100;
+  }
+
+  /* --- Animations --- */
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    25% { transform: translate(30px, -20px) scale(1.02); }
+    50% { transform: translate(-20px, 30px) scale(0.98); }
+    75% { transform: translate(20px, 20px) scale(1.01); }
+  }
+  @keyframes float-slow {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(-40px, 30px) scale(1.03); }
+    66% { transform: translate(30px, -40px) scale(0.97); }
+  }
+  @keyframes gradient-shift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(20px) scale(0.98); filter: blur(4px); }
+    to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  }
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px rgba(14,165,233,0.2), 0 0 40px rgba(14,165,233,0.1); }
+    50% { box-shadow: 0 0 30px rgba(14,165,233,0.3), 0 0 60px rgba(14,165,233,0.15); }
+  }
+
+  .animate-float {
+    animation: float 20s ease-in-out infinite;
+  }
+  .animate-float-slow {
+    animation: float-slow 25s ease-in-out infinite;
+  }
+  .animate-gradient-shift {
+    animation: gradient-shift 15s ease infinite;
+    background-size: 200% 200%;
+  }
+  .animate-fade-in-up {
+    animation: fade-in-up 0.6s ease-out forwards;
+  }
+  .animate-pulse-glow {
+    animation: pulse-glow 3s ease-in-out infinite;
+  }
+
+  /* --- Gradient backgrounds --- */
+  .glass-gradient-bg {
+    @apply fixed inset-0 -z-10 animate-gradient-shift;
+    background: linear-gradient(135deg,
+      #1e1b4b 0%,
+      #312e81 15%,
+      #1e3a8a 30%,
+      #0c4a6e 45%,
+      #064e3b 60%,
+      #14532d 75%,
+      #0f172a 100%
+    );
+  }
+  html.light .glass-gradient-bg {
+    background: linear-gradient(135deg,
+      #f8fafc 0%,
+      #e0e7ff 15%,
+      #dbeafe 30%,
+      #ccfbf1 45%,
+      #dcfce7 60%,
+      #fef9c3 75%,
+      #fffbeb 100%
+    );
+  }
+
+  /* --- Mesh gradient orbs for background --- */
+  .glass-mesh-orb {
+    @apply absolute rounded-full blur-[120px] opacity-20 pointer-events-none -z-10;
+  }
+
+  /* --- Reduced motion --- */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* --- Fallback for no backdrop-filter support --- */
+  /* Modern browsers all support backdrop-filter; fallback handled via @supports in base CSS if needed */
+
+  /* --- Text shadow utility --- */
+  .text-shadow-sm {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+  .text-shadow-md {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  }
+  .text-shadow-lg {
+    text-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
+  }
+  html.light .text-shadow-sm {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  }
+  html.light .text-shadow-md {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  }
+  html.light .text-shadow-lg {
+    text-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  /* --- Contain for performance --- */
+  .glass-contain {
+    contain: paint;
   }
 }
+
+/* Legacy compatibility - using new glass classes directly in components */
 
 @media (max-width: 640px) {
   html {
     -webkit-text-size-adjust: 100%;
   }
-  /* roomy touch targets on phones */
-  .input {
-    @apply py-2 text-base;
+  .glass-input {
+    @apply py-3.5 text-base;
   }
-  .btn-primary,
-  .btn-secondary,
-  .btn-danger {
-    @apply py-2 px-3;
+  .glass-btn-primary,
+  .glass-btn-secondary,
+  .glass-btn-danger {
+    @apply py-3 px-5;
+  }
+  .glass-nav-link {
+    @apply py-3.5 px-5 text-base;
   }
   table td,
   table th {
-    @apply px-2;
+    @apply px-3;
   }
-}
-
-::-webkit-scrollbar {
-  height: 8px;
-  width: 8px;
-}
-::-webkit-scrollbar-thumb {
-  @apply bg-slate-700 rounded;
-}
-::-webkit-scrollbar-track {
-  @apply bg-transparent;
+  /* Reduce blur on mobile for performance */
+  .glass-primary { @apply backdrop-blur-xl; -webkit-backdrop-filter: blur(24px); }
+  .glass-elevated { @apply backdrop-blur-lg; -webkit-backdrop-filter: blur(16px); }
+  .glass-modal { @apply backdrop-blur-lg; -webkit-backdrop-filter: blur(16px); }
+  .glass-ambient { @apply backdrop-blur-2xl; -webkit-backdrop-filter: blur(40px); }
 }

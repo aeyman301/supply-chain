@@ -1,29 +1,51 @@
-import React, { useState } from "react";
+import React, { useState, forwardRef } from "react";
 import { fmtQty } from "../lib/format";
 
-export function Card({
-  title,
-  right,
-  children,
-  className = "",
-}: {
+export type GlassVariant = "ambient" | "base" | "primary" | "elevated" | "modal" | "inset";
+
+interface GlassCardProps {
   title?: string;
   right?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
-}) {
-  return (
-    <div className={`card ${className}`}>
-      {(title || right) && (
-        <div className="flex items-center justify-between mb-3">
-          {title && <h3 className="font-semibold text-sm text-slate-300">{title}</h3>}
-          {right}
-        </div>
-      )}
-      {children}
-    </div>
-  );
+  variant?: GlassVariant;
+  hoverBrighten?: boolean;
+  edgeHighlight?: boolean;
 }
+
+export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
+  ({ title, right, children, className = "", variant = "primary", hoverBrighten = false, edgeHighlight = false }, ref) => {
+    const variantClasses = {
+      ambient: "glass-ambient",
+      base: "glass-base",
+      primary: "glass-primary",
+      elevated: "glass-elevated",
+      modal: "glass-modal",
+      inset: "glass-inset",
+    };
+
+    return (
+      <div
+        ref={ref}
+        className={`
+          ${variantClasses[variant]}
+          ${hoverBrighten ? "glass-hover-brighten" : ""}
+          ${edgeHighlight ? "glass-edge-highlight" : ""}
+          p-5 ${className}
+        `}
+      >
+        {(title || right) && (
+          <div className="flex items-center justify-between mb-4">
+            {title && <h3 className="font-semibold text-sm glass-text-primary">{title}</h3>}
+            {right}
+          </div>
+        )}
+        {children}
+      </div>
+    );
+  }
+);
+GlassCard.displayName = "GlassCard";
 
 export function Stat({
   label,
@@ -45,10 +67,10 @@ export function Stat({
           ? "text-emerald-400"
           : "";
   return (
-    <div className="card">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="glass-primary p-4">
+      <div className="text-xs uppercase tracking-wide glass-text-muted">{label}</div>
       <div className={`text-2xl font-bold mt-1 ${toneCls}`}>{value}</div>
-      {sub && <div className="text-xs text-slate-500 mt-1">{sub}</div>}
+      {sub && <div className="text-xs glass-text-muted mt-1">{sub}</div>}
     </div>
   );
 }
@@ -70,6 +92,7 @@ export function DataTable<T>({
   pageSize = 50,
   emptyText = "No data",
   dense = false,
+  variant = "primary",
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -77,81 +100,93 @@ export function DataTable<T>({
   pageSize?: number;
   emptyText?: string;
   dense?: boolean;
+  variant?: GlassVariant;
 }) {
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const safePage = Math.min(page, pages - 1);
   const slice = rows.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
+  const variantClasses = {
+    ambient: "glass-ambient",
+    base: "glass-base",
+    primary: "glass-primary",
+    elevated: "glass-elevated",
+    modal: "glass-modal",
+    inset: "glass-inset",
+  };
+
   if (rows.length === 0)
-    return <div className="text-sm text-slate-500 py-8 text-center">{emptyText}</div>;
+    return <div className="glass-text-muted py-8 text-center">{emptyText}</div>;
 
   return (
     <div>
-      <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <table className="w-full text-sm min-w-[640px]">
-          <thead>
-            <tr className="text-left text-xs uppercase text-slate-500 border-b border-slate-800">
-              {columns.map((c) => (
-                <th
-                  key={c.key}
-                  className={`py-2 px-2 font-medium whitespace-nowrap ${
-                    c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""
-                  } ${c.width ? "" : ""}`}
-                  style={c.width ? { width: c.width } : undefined}
-                >
-                  {c.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {slice.map((row, i) => (
-              <tr
-                key={(row as { id?: string }).id ?? i}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`border-b border-slate-800/60 hover:bg-slate-800/40 transition-colors ${
-                  onRowClick ? "cursor-pointer" : ""
-                }`}
-              >
+      <div className={`${variantClasses[variant]} overflow-hidden`}>
+        <div className="overflow-x-auto">
+          <table className="glass-table">
+            <thead>
+              <tr>
                 {columns.map((c) => (
-                  <td
+                  <th
                     key={c.key}
-                    className={`${dense ? "py-1 px-2" : "py-2 px-2"} whitespace-nowrap ${
+                    className={`py-3 px-4 font-medium whitespace-nowrap ${
                       c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""
-                    } ${c.className ? c.className(row) : ""}`}
+                    } ${c.width ? "" : ""}`}
+                    style={c.width ? { width: c.width } : undefined}
                   >
-                    {c.render ? c.render(row) : String(c.value ? c.value(row) : "")}
-                  </td>
+                    {c.header}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {pages > 1 && (
-        <div className="flex items-center justify-between mt-3 text-xs text-slate-500">
-          <span>
-            {fmtQty(rows.length)} rows · page {safePage + 1} / {pages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              className="btn-secondary !py-1 !px-2"
-              disabled={safePage === 0}
-              onClick={() => setPage(safePage - 1)}
-            >
-              Prev
-            </button>
-            <button
-              className="btn-secondary !py-1 !px-2"
-              disabled={safePage >= pages - 1}
-              onClick={() => setPage(safePage + 1)}
-            >
-              Next
-            </button>
-          </div>
+            </thead>
+            <tbody>
+              {slice.map((row, i) => (
+                <tr
+                  key={(row as { id?: string }).id ?? i}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={`transition-colors duration-150 ${
+                    onRowClick ? "cursor-pointer" : ""
+                  }`}
+                >
+                  {columns.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`${dense ? "py-2 px-4" : "py-3 px-4"} whitespace-nowrap ${
+                        c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""
+                      } ${c.className ? c.className(row) : ""}`}
+                    >
+                      {c.render ? c.render(row) : String(c.value ? c.value(row) : "")}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+        {pages > 1 && (
+          <div className="flex items-center justify-between px-5 py-4 border-t border-white/10">
+            <span className="text-xs glass-text-muted">
+              {fmtQty(rows.length)} rows · page {safePage + 1} / {pages}
+            </span>
+            <div className="flex gap-1">
+              <button
+                className="glass-btn-secondary !py-1.5 !px-3 text-xs"
+                disabled={safePage === 0}
+                onClick={() => setPage(safePage - 1)}
+              >
+                Prev
+              </button>
+              <button
+                className="glass-btn-secondary !py-1.5 !px-3 text-xs"
+                disabled={safePage >= pages - 1}
+                onClick={() => setPage(safePage + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -161,28 +196,27 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  full = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   wide?: boolean;
+  full?: boolean;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
+    <div className="glass-modal-overlay" onClick={onClose}>
       <div
-        className={`card w-full ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"} max-h-[92vh] overflow-y-auto rounded-b-none sm:rounded-lg`}
+        className={`glass-modal-content ${wide ? "wide" : ""} ${full ? "full" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4 sticky -top-4 bg-slate-900 pt-1 -mt-1 pb-1">
-          <h3 className="font-semibold">{title}</h3>
-          <button className="text-slate-400 hover:text-white text-2xl leading-none px-1" onClick={onClose}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 sticky top-0 bg-inherit backdrop-blur-xl z-10">
+          <h3 className="font-semibold glass-text-primary">{title}</h3>
+          <button className="glass-text-muted hover:glass-text-primary text-2xl leading-none px-1" onClick={onClose}>
             ×
           </button>
         </div>
-        {children}
+        <div className="p-6">{children}</div>
       </div>
     </div>
   );
@@ -197,7 +231,7 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="text-xs text-slate-400 block mb-1">{label}</span>
+      <span className="text-xs glass-text-muted block mb-1.5">{label}</span>
       {children}
     </label>
   );
@@ -210,15 +244,8 @@ export function Badge({
   children: React.ReactNode;
   tone?: "default" | "danger" | "warn" | "ok" | "info";
 }) {
-  const map = {
-    default: "bg-slate-700 text-slate-200",
-    danger: "bg-rose-900/50 text-rose-300",
-    warn: "bg-amber-900/50 text-amber-300",
-    ok: "bg-emerald-900/50 text-emerald-300",
-    info: "bg-sky-900/50 text-sky-300",
-  };
   return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${map[tone]}`}>
+    <span className={`glass-badge ${tone}`}>
       {children}
     </span>
   );
@@ -235,11 +262,82 @@ export function SearchBox({
 }) {
   return (
     <input
-      className="input max-w-xs"
+      className="glass-input max-w-xs"
       placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
+  );
+}
+
+export function GlassInput({
+  label,
+  error,
+  ...props
+}: {
+  label?: string;
+  error?: string;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <Field label={label ?? ""}>
+      <input
+        {...props}
+        className={`glass-input ${error ? "glass-border-accent border-rose-500/35" : ""}`}
+      />
+      {error && <p className="text-xs text-rose-400 mt-1">{error}</p>}
+    </Field>
+  );
+}
+
+export function GlassSelect({
+  label,
+  options,
+  ...props
+}: {
+  label?: string;
+  options: { value: string; label: string }[];
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <Field label={label ?? ""}>
+      <select {...props} className="glass-select">
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+export function GlassTextarea({
+  label,
+  error,
+  ...props
+}: {
+  label?: string;
+  error?: string;
+} & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <Field label={label ?? ""}>
+      <textarea
+        {...props}
+        className={`glass-input resize-y min-h-[100px] ${error ? "glass-border-accent border-rose-500/35" : ""}`}
+      />
+      {error && <p className="text-xs text-rose-400 mt-1">{error}</p>}
+    </Field>
+  );
+}
+
+export function GlassCheckbox({
+  label,
+  ...props
+}: {
+  label: string;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="flex items-center gap-3 cursor-pointer">
+      <input type="checkbox" className="glass-checkbox" {...props} />
+      <span className="text-sm glass-text-primary">{label}</span>
+    </label>
   );
 }
 
@@ -264,3 +362,6 @@ export function exportCsv<T>(filename: string, rows: T[], columns: Column<T>[]) 
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// Backwards compatibility alias
+export const Card = GlassCard;

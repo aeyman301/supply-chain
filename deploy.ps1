@@ -30,5 +30,14 @@ foreach ($f in $files) {
     if ($LASTEXITCODE -ne 0) { Write-Error "Upload failed: $rel"; exit 1 }
 }
 
+# The OEE generator is a cPanel cron script, not a browser asset.
+$oeeScript = Join-Path $PSScriptRoot "cpanel\oee_daily.mjs"
+if (Test-Path $oeeScript) {
+    $oeeUrl = "ftp://$host_$remotePath/oee_daily.mjs"
+    Write-Host "  /oee_daily.mjs"
+    curl.exe -sS -T "$oeeScript" "$oeeUrl" -u "${user}:${pass}" --connect-timeout 30
+    if ($LASTEXITCODE -ne 0) { Write-Error "Upload failed: /oee_daily.mjs"; exit 1 }
+}
+
 Write-Host ""
-Write-Host "Deployed $($files.Count) files -> https://pnatech.com.my$remotePath/" -ForegroundColor Green
+Write-Host "Deployed $($files.Count) app files and the OEE cron script -> https://pnatech.com.my$remotePath/" -ForegroundColor Green

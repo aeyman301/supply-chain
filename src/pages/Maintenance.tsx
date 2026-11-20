@@ -69,13 +69,21 @@ export default function Maintenance({ db }: { db: DbData }) {
   }, [db.maintIssues, catF]);
 
   const usage6 = (p: MaintPart): Record<string, number> => {
-    // last 6 months ending this month
+    // Estimate consumption as a positive month-over-month stock decrease.
     const out: Record<string, number> = {};
     const now = new Date();
     for (let i = 0; i < 6; i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
       const ym = d.toISOString().slice(0, 7);
-      out[ym] = p.usage?.[ym] ?? 0;
+      const previousMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))
+        .toISOString()
+        .slice(0, 7);
+      const previousStock = p.monthStock?.[previousMonth];
+      const currentStock = p.monthStock?.[ym];
+      out[ym] =
+        previousStock !== undefined && currentStock !== undefined
+          ? Math.max(0, previousStock - currentStock)
+          : 0;
     }
     return out;
   };
@@ -320,7 +328,7 @@ export default function Maintenance({ db }: { db: DbData }) {
           <Badge tone="ok">OK</Badge>
         ),
     },
-    { key: "avg", header: "Avg Use/mo", value: (r) => Math.round(avgMonthlyUse(r) * 10) / 10, align: "right", render: (r) => (avgMonthlyUse(r) > 0 ? fmtQty(Math.round(avgMonthlyUse(r) * 10) / 10) : "-") },
+    { key: "avg", header: "Avg Decrease/mo", value: (r) => Math.round(avgMonthlyUse(r) * 10) / 10, align: "right", render: (r) => (avgMonthlyUse(r) > 0 ? fmtQty(Math.round(avgMonthlyUse(r) * 10) / 10) : "-") },
     { key: "order", header: "To Order", value: (r) => r.qtyToOrder, align: "right", render: (r) => (r.qtyToOrder > 0 ? <span className="text-amber-300 font-semibold">{fmtQty(r.qtyToOrder)}</span> : "-") },
     { key: "price", header: "Price", value: (r) => r.price, align: "right", render: (r) => (r.price ? fmtMoney(r.price, "RM") : "-") },
     {
@@ -506,7 +514,11 @@ export default function Maintenance({ db }: { db: DbData }) {
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card title={`Monthly consumption — ${catF} (last 6 months)`}>
+        <Card title={`Monthly consumption — ${catF} (estimated from stock decrease, last 6 months)`}>
+          <p className="text-xs text-slate-500 mb-2">
+            Estimated as the positive difference between consecutive monthly stock snapshots;
+            receipts and adjustments are not separated.
+          </p>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={usageTrend}>
               <XAxis dataKey="month" tick={{ fontSize: 10 }} stroke="#475569" interval={1} />

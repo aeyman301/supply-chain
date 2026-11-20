@@ -26,7 +26,7 @@ import {
 import { useDb } from "../db-context";
 import type { ProdDaily, ProdPlanGroup } from "../types";
 
-/** A ProdDaily row after the IPQC and downtime workbooks have been applied. */
+/** A ProdDaily row after the IPQC and Machine Downtime records have been applied. */
 type ScoredRow = ProdDaily & {
   qualityFrom: "IPQC" | "MANUAL";
   availabilityFrom: "DOWNTIME" | "MANUAL";
@@ -81,7 +81,7 @@ export default function Production() {
     [db.prodIpqc]
   );
 
-  /* ---- availability comes from the imported downtime workbook ---- */
+  /* ---- availability comes from the shared Machine Downtime records ---- */
   const downtimeMetaByMonth = useMemo(
     () => new Map((db.downtimeMeta ?? []).map((m) => [m.month, m])),
     [db.downtimeMeta]
@@ -192,7 +192,7 @@ export default function Production() {
   /** Create an OEE row for every machine-day present in IPQC but not yet
    *  scored. Quality comes from the workbook; A and P start at 100% and are
    *  flagged as assumed until someone enters the real figures. */
-  /** Create an OEE row for every machine-day the downtime log covers but that
+  /** Create an OEE row for every machine-day the Machine Downtime page covers but that
    *  has no OEE row yet. Availability comes from the log; Quality from IPQC
    *  where it covers the same machine-day. Performance is still assumed. */
   const seedFromDowntime = async () => {
@@ -207,8 +207,8 @@ export default function Production() {
     const totalMin = todo.reduce((s, d) => s + d.downtimeMin, 0);
     if (
       !confirm(
-        `Create ${fmtQty(todo.length)} OEE record(s) from the downtime log?\n\n` +
-          `Availability is taken from the log — ${fmtQty(totalMin)} minutes of downtime across ` +
+        `Create ${fmtQty(todo.length)} OEE record(s) from Machine Downtime?\n\n` +
+          `Availability is taken from the Machine Downtime page — ${fmtQty(totalMin)} minutes of downtime across ` +
           `the period, measured against each machine-day's loading time.\n` +
           `Quality is taken from the IPQC workbooks for ${fmtQty(withIpqc)} of them; the rest ` +
           `fall back to the quality figure you type in.\n\n` +
@@ -282,7 +282,7 @@ export default function Production() {
         `Create ${todo.length} OEE record(s) from the imported IPQC workbooks?\n\n` +
           `Quality is taken from the workbooks (${withSample} of these have a sample size; ` +
           `the rest fall back to the quality figure you type in). Availability is taken from the ` +
-          `downtime log wherever it covers that machine and date.\n\n` +
+          `Machine Downtime records wherever they cover that machine and date.\n\n` +
           `Performance starts at 100% and is marked as assumed — the IPQC and downtime files ` +
           `record defects, quantity checked and stoppage minutes, but no cycle counts, so it must ` +
           `be entered manually until the PLC integration lands.`
@@ -460,7 +460,7 @@ export default function Production() {
       render: (r) => (
         <div className="flex flex-col gap-0.5 items-start">
           <Badge tone={r.availabilityFrom === "DOWNTIME" ? "info" : "default"}>
-            {r.availabilityFrom}
+            {r.availabilityFrom === "DOWNTIME" ? "MACHINE DOWNTIME" : "MANUAL"}
           </Badge>
           {r.assumedAp && r.availabilityFrom !== "DOWNTIME" && (
             <span className="text-[10px] text-amber-400">assumed</span>
@@ -513,8 +513,8 @@ export default function Production() {
         <div>
           <h1 className="text-xl font-bold">Production Dashboard</h1>
           <p className="text-sm text-slate-500">
-            OEE and total output. Availability comes from the imported downtime log and Quality
-            from the IPQC workbooks; Performance is keyed in by hand.
+            OEE and total output. Availability and downtime come from the Machine Downtime page;
+            Quality comes from the IPQC workbooks. Performance is keyed in by hand.
           </p>
         </div>
         <div className="flex gap-2">
@@ -594,7 +594,7 @@ export default function Production() {
           <div className="text-2xl font-bold mt-1">
             {totalsScored.records === 0 ? "-" : `${fmtQty(totalsScored.downtimeMin)} min`}
           </div>
-          <div className="text-xs text-slate-500 mt-1">Recorded in period</div>
+          <div className="text-xs text-slate-500 mt-1">From Machine Downtime in period</div>
         </div>
       </div>
 
@@ -689,7 +689,7 @@ export default function Production() {
 
             <div className="grid grid-cols-3 gap-3">
               <Num
-                label={editDowntime ? "Availability % (from downtime)" : "Availability %"}
+                label={editDowntime ? "Availability % (Machine Downtime)" : "Availability %"}
                 step={0.1}
                 max={100}
                 value={editDowntime ? editDowntime.availabilityPct : edit.availabilityPct}
@@ -714,7 +714,7 @@ export default function Production() {
             </div>
 
             <Num
-              label="Downtime (minutes)"
+              label={editDowntime ? "Downtime (minutes, Machine Downtime)" : "Downtime (minutes)"}
               value={editDowntime ? editDowntime.downtimeMin : edit.downtimeMin}
               onChange={(v) => setEdit((s) => ({ ...s, downtimeMin: v }))}
             />
@@ -730,7 +730,7 @@ export default function Production() {
               </span>
               {editDowntime && (
                 <div className="mt-1 text-sky-300/80">
-                  Availability is taken from the downtime log for this machine and date —{" "}
+                  Availability and downtime are taken from the Machine Downtime page for this machine and date —{" "}
                   {fmtQty(editDowntime.downtimeMin)} min stopped across{" "}
                   {fmtQty(editDowntime.events)} event(s), against {fmtQty(editDowntime.basisMin)}{" "}
                   min of loading time. The value entered here is only a fallback; the log wins.
@@ -942,8 +942,8 @@ function OeeBreakdownCard({
       </div>
 
       <p className="mt-3 text-xs text-slate-500 leading-relaxed">
-        <span className="text-sky-300">Availability</span> is computed from the downtime
-        workbook for{" "}
+        <span className="text-sky-300">Availability</span> is computed from Machine Downtime
+        records for{" "}
         <span className="text-sky-300">{downtimeBacked}</span> of {rows.length} record(s);
         the rest use the figure entered by hand.{" "}
         <span className="text-sky-300">Quality</span> is read from the IPQC workbooks for{" "}
@@ -954,7 +954,7 @@ function OeeBreakdownCard({
             <span className="text-amber-400">
               {assumedAp} record(s) still have an assumed Performance figure
             </span>{" "}
-            — the IPQC files record defects and quantity checked, and the downtime file records
+            — the IPQC files record defects and quantity checked, and Machine Downtime records
             stoppage minutes. Neither contains cycle counts, so Performance must be entered
             manually until the PLC integration is live.
           </>
@@ -984,9 +984,9 @@ function OeeBreakdownCard({
       {rows.length > 0 && downtimeBacked === 0 && (
         <p className="mt-2 text-xs text-rose-300 bg-rose-950/30 border border-rose-900/50 rounded px-3 py-2">
           <strong>No downtime data covers this period.</strong> Every Availability figure above
-          is the manually entered value, not a measurement. The downtime log has no records for
-          the machine-days in the selected range — check the date coverage of the imported
-          downtime workbook, or widen the range until it overlaps the downtime data.
+          is the manually entered value, not a measurement. Machine Downtime has no records for
+          the machine-days in the selected range — check the date and machine coverage on the
+          Machine Downtime page, or widen the range until it overlaps those records.
         </p>
       )}
     </Card>
