@@ -4,6 +4,7 @@ import { fmtMoney } from "../lib/format";
 import { dbPush, dbUpdate } from "../lib/db";
 import { type DbData } from "../db-context";
 import type { Invoice } from "../types";
+import { extractPdfText, parseInvoiceFromText } from "../lib/pdfInvoice";
 
 type Payment = {
   id: string;
@@ -69,28 +70,43 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const today = new Date().toISOString().slice(0, 10);
 
-  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.type !== "application/pdf") {
       alert("Please select a PDF file");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = reader.result as string;
-      const newInv: Inv = {
-        ...EMPTY,
-        invoiceNo: file.name.replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 40) || `INV-${Date.now()}`,
-        supplier: "",
-        pdfUrl: base64,
-        pdfName: file.name,
-        createdAt: Date.now(),
+    try {
+      const text = await extractPdfText(file);
+      const parsed = parseInvoiceFromText(text);
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = reader.result as string;
+        const newInv: Inv = {
+          ...EMPTY,
+          invoiceNo: parsed.invoiceNo || file.name.replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 40) || `INV-${Date.now()}`,
+          supplier: parsed.supplier || "",
+          poNo: parsed.poNo || "",
+          partNo: parsed.partNo || "",
+          description: parsed.description || "",
+          qty: parsed.qty || 0,
+          unitPrice: parsed.unitPrice || 0,
+          total: parsed.total || 0,
+          dueDate: parsed.dueDate || "",
+          pdfUrl: base64,
+          pdfName: file.name,
+          createdAt: Date.now(),
+        };
+        await dbPush("invoices", newInv);
+        setInvoices((prev) => [...prev, newInv]);
       };
-      await dbPush("invoices", newInv);
-      setInvoices((prev) => [...prev, newInv]);
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    } catch (err) {
+      console.error("PDF parse error:", err);
+      alert("Failed to parse PDF. Please try again.");
+    }
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
