@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { Card, Stat, Badge, SearchBox, Modal, Field, DataTable } from "../components/ui";
 import { fmtMoney } from "../lib/format";
-import { dbPush, dbUpdate } from "../lib/db";
+import { dbPush, dbUpdate, dbRemove } from "../lib/db";
 import { type DbData } from "../db-context";
 import type { Invoice } from "../types";
 import { extractPdfText, parseInvoiceFromText } from "../lib/pdfInvoice";
@@ -305,6 +305,12 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
                 { key: "amount", header: "Amount", value: (r) => r.total, align: "right" },
                 { key: "balance", header: "Balance", value: (r) => balance(r), align: "right" },
                 { key: "status", header: "Status", value: (r) => effectiveStatus(r) },
+                { key: "actions", header: "Actions", render: (r) => (
+                  <div className="flex gap-1">
+                    <button className="btn-secondary !py-1 !px-2 text-xs" onClick={() => setEdit(r)}>Edit</button>
+                    <button className="btn-danger !py-1 !px-2 text-xs" onClick={() => r.id && dbRemove(`invoices/${r.id}`)}>Delete</button>
+                  </div>
+                ) },
               ]}
               rows={filteredInvoices}
               pageSize={20}
