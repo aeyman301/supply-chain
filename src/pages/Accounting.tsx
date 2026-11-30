@@ -150,6 +150,7 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
   }, [invoices, today]);
 
   const handleSave = async (inv: Inv) => {
+    console.log("handleSave called", inv);
     try {
       const now = Date.now();
       const payload = { ...inv, updatedAt: now };
