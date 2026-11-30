@@ -14,6 +14,8 @@ type Payment = {
   reference: string;
 };
 
+const CUSTOMERS = ["ASSB", "ISUZU", "PGMSB", "PMSB", "PSSB", "SMI"];
+
 type Inv = Invoice & { payments?: Payment[] };
 
 const STATUS_LABEL: Record<string, string> = { paid: "Paid", partial: "Partial", pending: "Pending", overdue: "Overdue" };
@@ -350,6 +352,10 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
         <Card title="Customers by Outstanding Balance">
           {(() => {
             const map: Record<string, { total: number; paid: number; out: number; count: number; over: number }> = {};
+            // Initialize all customers
+            CUSTOMERS.forEach((c) => {
+              map[c] = { total: 0, paid: 0, out: 0, count: 0, over: 0 };
+            });
             invoices.forEach((inv) => {
               if (!map[inv.supplier]) map[inv.supplier] = { total: 0, paid: 0, out: 0, count: 0, over: 0 };
               const m = map[inv.supplier];
@@ -555,7 +561,14 @@ function InvoiceForm({ invoice, onChange, onSave, onCancel }: { invoice: Inv; on
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Invoice Number"><input className="input" value={invoice.invoiceNo} onChange={(e) => set("invoiceNo", e.target.value)} placeholder="INV-2026-0001" /></Field>
-        <Field label="Customer"><input className="input" value={invoice.supplier} onChange={(e) => set("supplier", e.target.value)} placeholder="Customer name" /></Field>
+        <Field label="Customer">
+          <select className="input" value={invoice.supplier} onChange={(e) => set("supplier", e.target.value)}>
+            <option value="">Select customer...</option>
+            {CUSTOMERS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
         <Field label="Issue Date"><input className="input" type="date" value={invoice.createdAt ? new Date(invoice.createdAt).toISOString().slice(0, 10) : ""} onChange={(e) => set("createdAt", new Date(e.target.value).getTime())} /></Field>
         <Field label="Due Date"><input className="input" type="date" value={invoice.dueDate} onChange={(e) => set("dueDate", e.target.value)} /></Field>
         <Field label="Amount (RM)"><input className="input" type="number" step="0.01" value={invoice.total} onChange={(e) => set("total", Number(e.target.value))} /></Field>
