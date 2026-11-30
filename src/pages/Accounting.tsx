@@ -143,22 +143,11 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
 
   return (
     <div className="space-y-4">
-      {/* View tabs */}
+      {/* Page header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-xl font-bold">{VIEW_META[view][0]}</h1>
           <p className="text-sm glass-text-muted">{VIEW_META[view][1]}</p>
-        </div>
-        <div className="flex gap-1 flex-wrap">
-          {Object.keys(VIEW_META).map((v) => (
-            <button
-              key={v}
-              className={`btn-secondary !py-1 !px-3 text-xs capitalize ${view === v ? "ring-1 ring-sky-500" : ""}`}
-              onClick={() => setView(v)}
-            >
-              {v}
-            </button>
-          ))}
         </div>
       </div>
 
