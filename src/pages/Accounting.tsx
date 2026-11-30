@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { Card, Stat, Badge, SearchBox, Modal, Field, DataTable } from "../components/ui";
 import { fmtMoney } from "../lib/format";
 import { dbPush, dbUpdate } from "../lib/db";
@@ -52,6 +52,10 @@ const EMPTY: Inv = {
 export default function AccountingPage({ db, initialView = "dashboard" }: { db: DbData; initialView?: string }) {
   const [invoices, setInvoices] = useState<Inv[]>(db.invoices as Inv[]);
   const [view, setView] = useState(initialView);
+  // Sync view when initialView prop changes (sidebar navigation)
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [edit, setEdit] = useState<Inv | null>(null);
