@@ -594,7 +594,7 @@ function InvoiceForm({ invoice, onChange, onSave, onCancel }: { invoice: Inv; on
       </div>
       <div className="flex gap-2 justify-end pt-2">
         <button className="btn-secondary" onClick={onCancel}>Cancel</button>
-        <button className="btn-primary" onClick={onSave}>Save Invoice</button>
+        <button className="btn-primary" onClick={(e) => { e.stopPropagation(); onSave(); }}>Save Invoice</button>
       </div>
     </div>
   );
