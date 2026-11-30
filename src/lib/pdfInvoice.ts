@@ -1,4 +1,5 @@
 import * as pdfjsLib from "pdfjs-dist";
+import Tesseract from "tesseract.js";
 
 // Set worker source
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -10,14 +11,33 @@ export async function extractPdfText(file: File): Promise<string> {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = "";
+
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const textContent = await page.getTextContent();
     const pageText = textContent.items
       .map((item: any) => item.str)
       .join(" ");
-    fullText += pageText + "\n";
+
+    if (pageText.trim().length > 20) {
+      // Text-based PDF
+      fullText += pageText + "\n";
+    } else {
+      // Scanned PDF - use OCR
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const { data: { text } } = await Tesseract.recognize(canvas, "eng", {
+        logger: () => {},
+      });
+      fullText += text + "\n";
+    }
   }
+
   return fullText;
 }
 
@@ -35,28 +55,46 @@ export function parseInvoiceFromText(text: string): {
   const result: any = {};
 
   // Try to extract invoice number
-  const invMatch = text.match(/(?:INV|Invoice|Invoice No|Invoice Number)[\s:#]*([A-Z0-9-]+)/i);
-  if (invMatch) result.invoiceNo = invMatch[1];
+  const invMatch = text.match(/(?:INV|Invoice|Invoice No|Invoice Number|Inv\.?)[\s:#]*([A-Z0-9-]+)/i);
+  if (invMatch) result.invoiceNo = invMatch[1].trim();
 
-  // Try to extract total amount
-  const totalMatch = text.match(/(?:Total|Grand Total|Amount Due|Total Amount)[\s:]*[\$RM]*\s*([\d,]+\.?\d*)/i);
-  if (totalMatch) result.total = parseFloat(totalMatch[1].replace(/,/g, ""));
-
-  // Try to extract PO number
-  const poMatch = text.match(/(?:PO|Purchase Order|P\/O)[\s:#]*([A-Z0-9-]+)/i);
-  if (poMatch) result.poNo = poMatch[1];
-
-  // Try to extract supplier name (first line or company name)
-  const lines = text.split("\n").filter((l) => l.trim().length > 0);
-  if (lines.length > 0) {
-    // Look for company name patterns
-    const supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
-    if (supplierMatch) result.supplier = supplierMatch[1].trim();
+  // Try to extract total amount - look for various patterns
+  // Pattern 1: "Total" followed by currency and number
+  let totalMatch = text.match(/(?:Total|Grand Total|Amount Due|Total Amount|Net Total|Total Due)[\s:]*[\$RM]*\s*([\d,]+\.?\d*)/i);
+  if (totalMatch) {
+    result.total = parseFloat(totalMatch[1].replace(/,/g, ""));
+  } else {
+    // Pattern 2: Look for the largest number that looks like a price
+    const numbers = text.match(/[\d,]+\.\d{2}/g);
+    if (numbers && numbers.length > 0) {
+      const parsed = numbers.map((n) => parseFloat(n.replace(/,/g, "")));
+      result.total = Math.max(...parsed);
+    }
   }
 
+  // Try to extract PO number
+  const poMatch = text.match(/(?:PO|Purchase Order|P\/O|PO No|PO Number)[\s:#]*([A-Z0-9-]+)/i);
+  if (poMatch) result.poNo = poMatch[1].trim();
+
+  // Try to extract supplier name
+  const supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From|Sold By)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
+  if (supplierMatch) result.supplier = supplierMatch[1].trim();
+
   // Try to extract due date
-  const dateMatch = text.match(/(?:Due Date|Due|Payment Due)[\s:]*([\d]{1,2}[\/\-\.][\d]{1,2}[\/\-\.][\d]{2,4})/i);
+  const dateMatch = text.match(/(?:Due Date|Due|Payment Due|Due:)[\s:]*([\d]{1,2}[\/\-\.][\d]{1,2}[\/\-\.][\d]{2,4})/i);
   if (dateMatch) result.dueDate = dateMatch[1];
+
+  // Try to extract part number
+  const partMatch = text.match(/(?:Part No|Part Number|P\/N|Item No)[\s:]*([A-Z0-9-]+)/i);
+  if (partMatch) result.partNo = partMatch[1].trim();
+
+  // Try to extract quantity
+  const qtyMatch = text.match(/(?:Qty|Quantity)[\s:]*([\d,]+)/i);
+  if (qtyMatch) result.qty = parseInt(qtyMatch[1].replace(/,/g, ""));
+
+  // Try to extract unit price
+  const priceMatch = text.match(/(?:Unit Price|Price|Rate)[\s:]*[\$RM]*\s*([\d,]+\.?\d*)/i);
+  if (priceMatch) result.unitPrice = parseFloat(priceMatch[1].replace(/,/g, ""));
 
   return result;
 }
