@@ -1,4 +1,22 @@
-export type KeyOf = string;
+export interface Invoice {
+  id?: string;
+  invoiceNo: string;
+  supplier: string;
+  poNo: string;
+  grnNo: string;
+  partNo: string;
+  description: string;
+  qty: number;
+  unitPrice: number;
+  total: number;
+  currency: string;
+  paymentStatus: "UNPAID" | "PART-PAID" | "PAID";
+  dueDate: string;
+  bankSlipRef: string;
+  remarks: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
 
 export interface MasterItem {
   id?: string;

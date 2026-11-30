@@ -21,6 +21,7 @@ import MaintenanceDowntime from "./pages/MaintenanceDowntime";
 import MaintFormList from "./pages/MaintFormList";
 import Production from "./pages/Production";
 import ProductionImport from "./pages/ProductionImport";
+import AccountingPage from "./pages/Accounting";
 import StockTakePage from "./pages/StockTake";
 import ImportPage from "./pages/Import";
 import SettingsPage from "./pages/Settings";
@@ -30,6 +31,7 @@ import { GradientBackground } from "./components/GlassComponents";
 const SUPPLY_CHAIN = "Supply Chain";
 const MAINTENANCE = "Maintenance";
 const PRODUCTION = "Production";
+const ACCOUNTING = "Accounting";
 
 type NavItem = { key: string; label: string; icon: string; group?: string };
 
@@ -51,6 +53,12 @@ const NAV = [
   { key: "production", label: "Production Dashboard", icon: "▩", group: PRODUCTION },
   { key: "prodimport", label: "Import IPQC", icon: "⇪", group: PRODUCTION },
   { key: "import", label: "Import Excel", icon: "⇪", group: "" },
+  { key: "accounting", label: "Accounting Dashboard", icon: "□", group: ACCOUNTING },
+  { key: "acc-invoices", label: "Invoices", icon: " ", group: ACCOUNTING },
+  { key: "acc-payments", label: "Payments", icon: " ", group: ACCOUNTING },
+  { key: "acc-customers", label: "Customers", icon: " ", group: ACCOUNTING },
+  { key: "acc-aging", label: "Aging Report", icon: " ", group: ACCOUNTING },
+  { key: "acc-reports", label: "Reports", icon: " ", group: ACCOUNTING },
   { key: "settings", label: "Settings", icon: "⚙", group: "" },
 ] as const satisfies readonly NavItem[];
 
@@ -230,6 +238,12 @@ function Shell() {
     prodimport: <ProductionImport />,
     import: <ImportPage />,
     settings: <SettingsPage db={db} />,
+    accounting: <AccountingPage db={db} initialView="dashboard" />,
+    "acc-invoices": <AccountingPage db={db} initialView="invoices" />,
+    "acc-payments": <AccountingPage db={db} initialView="payments" />,
+    "acc-customers": <AccountingPage db={db} initialView="customers" />,
+    "acc-aging": <AccountingPage db={db} initialView="aging" />,
+    "acc-reports": <AccountingPage db={db} initialView="reports" />,
   };
 
   useEffect(() => setDrawer(false), [page]);

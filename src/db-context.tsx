@@ -20,6 +20,7 @@ import {
   type ProdPlanGroup,
   type MaterialRequest,
   type PurchaseRequisition,
+  type Invoice,
 } from "./types";
 
 export interface DbData {
@@ -42,6 +43,7 @@ export interface DbData {
   downtimeMeta: (DowntimeMonthRec & { id: string })[];
   prodPlan: (ProdPlanGroup & { id: string })[];
   prs: (PurchaseRequisition & { id: string })[];
+  invoices: (Invoice & { id: string })[];
 }
 
 const Ctx = createContext<DbData | null>(null);
@@ -66,6 +68,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
   const downtimeMetaQ = useDbList<DowntimeMonthRec>("downtimeMeta");
   const prodPlanQ = useDbList<ProdPlanGroup>("prodPlan");
   const prsQ = useDbList<PurchaseRequisition>("prs");
+  const invoicesQ = useDbList<Invoice>("invoices");
 
   const dbError =
     itemsQ.error ||
@@ -95,6 +98,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
     downtimeMeta: downtimeMetaQ.list,
     prodPlan: prodPlanQ.list,
     prs: prsQ.list,
+    invoices: invoicesQ.list,
   };
 
   const loading =

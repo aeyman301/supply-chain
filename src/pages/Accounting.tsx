@@ -1,0 +1,548 @@
+import { useState, useMemo } from "react";
+import { Card, Stat, Badge, SearchBox, Modal, Field, DataTable } from "../components/ui";
+import { fmtMoney } from "../lib/format";
+import { dbPush, dbUpdate } from "../lib/db";
+import { type DbData } from "../db-context";
+import type { Invoice } from "../types";
+
+type Payment = {
+  id: string;
+  amount: number;
+  date: string;
+  method: string;
+  reference: string;
+};
+
+type Inv = Invoice & { payments?: Payment[] };
+
+const STATUS_LABEL: Record<string, string> = { paid: "Paid", partial: "Partial", pending: "Pending", overdue: "Overdue" };
+
+function totalPaid(inv: Inv): number {
+  return (inv.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+}
+function balance(inv: Inv): number {
+  return Math.max(0, Number(inv.total) - totalPaid(inv));
+}
+function effectiveStatus(inv: Inv): string {
+  const bal = balance(inv);
+  if (bal <= 0.005) return "paid";
+  if (inv.dueDate && inv.dueDate < new Date().toISOString().slice(0, 10)) return "overdue";
+  if (totalPaid(inv) > 0) return "partial";
+  return "pending";
+}
+
+const EMPTY: Inv = {
+  invoiceNo: "",
+  supplier: "",
+  poNo: "",
+  grnNo: "",
+  partNo: "",
+  description: "",
+  qty: 0,
+  unitPrice: 0,
+  total: 0,
+  currency: "MYR",
+  paymentStatus: "UNPAID",
+  dueDate: "",
+  bankSlipRef: "",
+  remarks: "",
+  payments: [],
+};
+
+export default function AccountingPage({ db, initialView = "dashboard" }: { db: DbData; initialView?: string }) {
+  const [invoices, setInvoices] = useState<Inv[]>(db.invoices as Inv[]);
+  const [view, setView] = useState(initialView);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [edit, setEdit] = useState<Inv | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [payInv, setPayInv] = useState<Inv | null>(null);
+  const [drawerInv, setDrawerInv] = useState<Inv | null>(null);
+
+  // Sync with db
+  if (invoices !== db.invoices) setInvoices(db.invoices as Inv[]);
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  const totals = useMemo(() => {
+    let total = 0, paid = 0, out = 0, over = 0, overCount = 0;
+    invoices.forEach((inv) => {
+      const amt = Number(inv.total) || 0;
+      const p = totalPaid(inv);
+      total += amt;
+      paid += p;
+      out += balance(inv);
+      if (effectiveStatus(inv) === "overdue") { over += balance(inv); overCount++; }
+    });
+    return { total, paid, out, over, overCount };
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    let list = invoices.slice();
+    const q = search.trim().toLowerCase();
+    if (q) list = list.filter((i) => i.invoiceNo.toLowerCase().includes(q) || i.supplier.toLowerCase().includes(q));
+    if (statusFilter !== "all") list = list.filter((i) => effectiveStatus(i) === statusFilter);
+    return list;
+  }, [invoices, search, statusFilter]);
+
+  const agingBuckets = useMemo(() => {
+    const buckets = { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0 };
+    invoices.forEach((inv) => {
+      const bal = balance(inv);
+      if (bal <= 0) return;
+      if (!inv.dueDate) { buckets.current += bal; return; }
+      const overdue = Math.round((new Date(today).getTime() - new Date(inv.dueDate).getTime()) / 86400000);
+      if (overdue <= 0) buckets.current += bal;
+      else if (overdue <= 30) buckets.d1_30 += bal;
+      else if (overdue <= 60) buckets.d31_60 += bal;
+      else if (overdue <= 90) buckets.d61_90 += bal;
+      else buckets.d90plus += bal;
+    });
+    return buckets;
+  }, [invoices, today]);
+
+  const handleSave = async (inv: Inv) => {
+    const now = Date.now();
+    const payload = { ...inv, updatedAt: now };
+    if (inv.id) {
+      await dbUpdate(`invoices/${inv.id}`, payload);
+    } else {
+      payload.invoiceNo = payload.invoiceNo || `INV-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(4, "0")}`;
+      payload.createdAt = now;
+      await dbPush("invoices", payload);
+    }
+    setEdit(null);
+    setIsNew(false);
+  };
+
+
+  const handlePayment = async (inv: Inv, amount: number, date: string, method: string, reference: string) => {
+    const payments = [...(inv.payments || []), { id: `p_${Date.now()}`, amount, date, method, reference }];
+    const updated = { ...inv, payments };
+    if (balance(updated) <= 0.005) updated.paymentStatus = "PAID";
+    else if (totalPaid(updated) > 0) updated.paymentStatus = "PART-PAID";
+    await dbUpdate(`invoices/${inv.id}`, updated);
+    setPayInv(null);
+  };
+
+  const statusTone = (s: string) => {
+    if (s === "paid") return "ok";
+    if (s === "partial") return "warn";
+    if (s === "overdue") return "danger";
+    return "default";
+  };
+
+  const VIEW_META: Record<string, [string, string]> = {
+    dashboard: ["Dashboard", "Overview of invoice payments"],
+    invoices: ["Invoices", "All invoices and their payment status"],
+    payments: ["Payments", "Recorded payments ledger"],
+    customers: ["Customers", "Outstanding balances by customer"],
+    aging: ["Aging Report", "Receivables by days overdue"],
+    reports: ["Reports", "Summary and insights"],
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* View tabs */}
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h1 className="text-xl font-bold">{VIEW_META[view][0]}</h1>
+          <p className="text-sm glass-text-muted">{VIEW_META[view][1]}</p>
+        </div>
+        <div className="flex gap-1 flex-wrap">
+          {Object.keys(VIEW_META).map((v) => (
+            <button
+              key={v}
+              className={`btn-secondary !py-1 !px-3 text-xs capitalize ${view === v ? "ring-1 ring-sky-500" : ""}`}
+              onClick={() => setView(v)}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Dashboard View */}
+      {view === "dashboard" && (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+            <Stat label="Total Invoiced" value={fmtMoney(totals.total, "RM")} sub={`${invoices.length} invoices`} />
+            <Stat label="Total Paid" value={fmtMoney(totals.paid, "RM")} sub="Received to date" tone="ok" />
+            <Stat label="Outstanding" value={fmtMoney(totals.out, "RM")} sub="Awaiting payment" tone="danger" />
+            <Stat label="Overdue" value={fmtMoney(totals.over, "RM")} sub={`${totals.overCount} invoice(s) past due`} tone="warn" />
+          </div>
+          <Card title="Recent Invoices">
+            {invoices.length === 0 ? (
+              <div className="text-sm glass-text-muted py-8 text-center">No invoices yet</div>
+            ) : (
+              <DataTable
+                columns={[
+                  { key: "number", header: "Invoice #", value: (r) => r.invoiceNo, render: (r) => r.invoiceNo },
+                  { key: "customer", header: "Customer", value: (r) => r.supplier, render: (r) => r.supplier },
+                  { key: "due", header: "Due", value: (r) => r.dueDate, render: (r) => r.dueDate || "—" },
+                  { key: "amount", header: "Amount", value: (r) => r.total, align: "right", render: (r) => fmtMoney(r.total, r.currency) },
+                  { key: "balance", header: "Balance", value: (r) => balance(r), align: "right", render: (r) => fmtMoney(balance(r), r.currency) },
+                  { key: "status", header: "Status", value: (r) => effectiveStatus(r), render: (r) => <Badge tone={statusTone(effectiveStatus(r))}>{STATUS_LABEL[effectiveStatus(r)]}</Badge> },
+                ]}
+                rows={[...invoices].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 6)}
+                pageSize={6}
+              />
+            )}
+          </Card>
+          <Card title="Needs Attention">
+            {invoices.filter((i) => effectiveStatus(i) === "overdue").length === 0 ? (
+              <div className="text-sm glass-text-muted py-8 text-center">✓ All clear — no overdue invoices</div>
+            ) : (
+              <div className="space-y-2">
+                {invoices.filter((i) => effectiveStatus(i) === "overdue").slice(0, 5).map((inv) => (
+                  <div key={inv.id} className="flex items-center justify-between p-2 rounded-lg glass-ambient cursor-pointer" onClick={() => setDrawerInv(inv)}>
+                    <div>
+                      <div className="font-semibold glass-text-primary text-sm">{inv.invoiceNo}</div>
+                      <div className="text-xs glass-text-muted">{inv.supplier}</div>
+                    </div>
+                    <div className="font-semibold text-rose-400 text-sm">{fmtMoney(balance(inv), inv.currency)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+          <Card title="Aging Summary">
+            <div className="space-y-2">
+              {[
+                ["Current", agingBuckets.current, "bg-emerald-500"],
+                ["1–30 days", agingBuckets.d1_30, "bg-sky-500"],
+                ["31–60 days", agingBuckets.d31_60, "bg-amber-500"],
+                ["61–90 days", agingBuckets.d61_90, "bg-orange-500"],
+                ["90+ days", agingBuckets.d90plus, "bg-rose-500"],
+              ].map(([label, amt, color]) => {
+                const max = Math.max(1, ...Object.values(agingBuckets));
+                return (
+                  <div key={label} className="flex items-center gap-3">
+                    <div className="w-20 text-xs glass-text-muted">{label}</div>
+                    <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
+                      <div className={`h-full rounded-full ${color}`} style={{ width: `${(Number(amt) / max) * 100}%` }} />
+                    </div>
+                    <div className="w-24 text-right text-xs glass-text-primary font-medium">{fmtMoney(Number(amt), "RM")}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* Invoices View */}
+      {view === "invoices" && (
+        <Card title="Invoices">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <div className="flex gap-1 flex-wrap">
+              {["all", "pending", "partial", "paid", "overdue"].map((s) => (
+                <button key={s} className={`btn-secondary !py-1 !px-2 text-xs capitalize ${statusFilter === s ? "ring-1 ring-sky-500" : ""}`} onClick={() => setStatusFilter(s)}>
+                  {s === "all" ? "All" : STATUS_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            <SearchBox value={search} onChange={setSearch} placeholder="Search invoice, customer..." />
+          </div>
+          {filteredInvoices.length === 0 ? (
+            <div className="text-sm glass-text-muted py-8 text-center">No invoices match your filters</div>
+          ) : (
+            <DataTable
+              columns={[
+                { key: "number", header: "Invoice #", value: (r) => r.invoiceNo },
+                { key: "customer", header: "Customer", value: (r) => r.supplier },
+                { key: "due", header: "Due", value: (r) => r.dueDate },
+                { key: "amount", header: "Amount", value: (r) => r.total, align: "right" },
+                { key: "balance", header: "Balance", value: (r) => balance(r), align: "right" },
+                { key: "status", header: "Status", value: (r) => effectiveStatus(r) },
+              ]}
+              rows={filteredInvoices}
+              pageSize={20}
+            />
+          )}
+        </Card>
+      )}
+
+      {/* Payments View */}
+      {view === "payments" && (
+        <Card title="Payment Ledger">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm glass-text-muted">{filteredInvoices.length === 0 ? 0 : invoices.reduce((s, i) => s + (i.payments?.length || 0), 0)} payment(s)</span>
+            <SearchBox value={search} onChange={setSearch} placeholder="Search..." />
+          </div>
+          {invoices.reduce((s, i) => s + (i.payments?.length || 0), 0) === 0 ? (
+            <div className="text-sm glass-text-muted py-8 text-center">No payments recorded</div>
+          ) : (
+            <DataTable
+              columns={[
+                { key: "date", header: "Date", value: (r: any) => r.p.date, render: (r: any) => r.p.date ? new Date(r.p.date).toLocaleDateString() : "—" },
+                { key: "number", header: "Invoice", value: (r: any) => r.inv.invoiceNo, render: (r: any) => <span className="font-mono text-sky-300">{r.inv.invoiceNo}</span> },
+                { key: "customer", header: "Customer", value: (r: any) => r.inv.supplier, render: (r: any) => r.inv.supplier },
+                { key: "method", header: "Method", value: (r: any) => r.p.method, render: (r: any) => r.p.method || "—" },
+                { key: "reference", header: "Reference", value: (r: any) => r.p.reference, render: (r: any) => r.p.reference || "—" },
+                { key: "amount", header: "Amount", value: (r: any) => r.p.amount, align: "right", render: (r: any) => <span className="text-emerald-400 font-semibold">{fmtMoney(r.p.amount, r.inv.currency)}</span> },
+              ]}
+              rows={invoices.flatMap((inv) => (inv.payments || []).map((p) => ({ inv, p }))).sort((a: any, b: any) => (b.p.date || "").localeCompare(a.p.date || ""))}
+              pageSize={20}
+            />
+          )}
+        </Card>
+      )}
+
+      {/* Customers View */}
+      {view === "customers" && (
+        <Card title="Customers by Outstanding Balance">
+          {(() => {
+            const map: Record<string, { total: number; paid: number; out: number; count: number; over: number }> = {};
+            invoices.forEach((inv) => {
+              if (!map[inv.supplier]) map[inv.supplier] = { total: 0, paid: 0, out: 0, count: 0, over: 0 };
+              const m = map[inv.supplier];
+              m.total += Number(inv.total) || 0;
+              m.paid += totalPaid(inv);
+              m.out += balance(inv);
+              m.count++;
+              if (effectiveStatus(inv) === "overdue") m.over += balance(inv);
+            });
+            const list = Object.entries(map).sort((a, b) => b[1].out - a[1].out);
+            return list.length === 0 ? (
+              <div className="text-sm glass-text-muted py-8 text-center">No customers</div>
+            ) : (
+              <DataTable
+                columns={[
+                  { key: "name", header: "Customer", value: (r: any) => r[0], render: (r: any) => <span className="font-semibold">{r[0]}</span> },
+                  { key: "count", header: "Invoices", value: (r: any) => r[1].count, align: "right", render: (r: any) => r[1].count },
+                  { key: "total", header: "Invoiced", value: (r: any) => r[1].total, align: "right", render: (r: any) => fmtMoney(r[1].total, "RM") },
+                  { key: "paid", header: "Paid", value: (r: any) => r[1].paid, align: "right", render: (r: any) => <span className="text-emerald-400">{fmtMoney(r[1].paid, "RM")}</span> },
+                  { key: "out", header: "Outstanding", value: (r: any) => r[1].out, align: "right", render: (r: any) => <span className={r[1].over ? "text-rose-400 font-semibold" : "font-semibold"}>{fmtMoney(r[1].out, "RM")}</span> },
+                ]}
+                rows={list}
+                pageSize={20}
+              />
+            );
+          })()}
+        </Card>
+      )}
+
+      {/* Aging View */}
+      {view === "aging" && (
+        <>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <Stat label="Total Receivables" value={fmtMoney(Object.values(agingBuckets).reduce((a, b) => a + b, 0), "RM")} sub="Outstanding balance" />
+            <Stat label="Overdue" value={fmtMoney(Object.values(agingBuckets).reduce((a, b) => a + b, 0) - agingBuckets.current, "RM")} sub="Past due date" tone="danger" />
+            <Stat label="Current" value={fmtMoney(agingBuckets.current, "RM")} sub="Not yet due" tone="ok" />
+          </div>
+          <Card title="Receivables Aging">
+            <div className="space-y-3">
+              {[
+                ["Current", agingBuckets.current, "bg-emerald-500"],
+                ["1–30 days", agingBuckets.d1_30, "bg-sky-500"],
+                ["31–60 days", agingBuckets.d31_60, "bg-amber-500"],
+                ["61–90 days", agingBuckets.d61_90, "bg-orange-500"],
+                ["90+ days", agingBuckets.d90plus, "bg-rose-500"],
+              ].map(([label, amt, color]) => {
+                const max = Math.max(1, ...Object.values(agingBuckets));
+                return (
+                  <div key={label} className="flex items-center gap-3">
+                    <div className="w-20 text-xs glass-text-muted">{label}</div>
+                    <div className="flex-1 h-3 rounded-full bg-white/5 overflow-hidden">
+                      <div className={`h-full rounded-full ${color}`} style={{ width: `${(Number(amt) / max) * 100}%` }} />
+                    </div>
+                    <div className="w-28 text-right text-sm glass-text-primary font-medium">{fmtMoney(Number(amt), "RM")}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* Reports View */}
+      {view === "reports" && (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+            <Stat label="Invoiced" value={fmtMoney(totals.total, "RM")} sub={`${invoices.length} invoices`} />
+            <Stat label="Collection Rate" value={`${totals.total ? Math.round((totals.paid / totals.total) * 100) : 0}%`} sub={`${fmtMoney(totals.paid, "RM")} collected`} tone="ok" />
+            <Stat label="Outstanding" value={fmtMoney(totals.out, "RM")} sub={`of ${fmtMoney(totals.total, "RM")}`} tone="danger" />
+            <Stat label="Overdue Ratio" value={`${totals.out ? Math.round((totals.over / totals.out) * 100) : 0}%`} sub={`${fmtMoney(totals.over, "RM")} overdue`} tone="warn" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card title="Payments by Method">
+              {(() => {
+                const methods: Record<string, number> = {};
+                invoices.forEach((inv) => (inv.payments || []).forEach((p) => {
+                  methods[p.method || "Other"] = (methods[p.method || "Other"] || 0) + Number(p.amount || 0);
+                }));
+                const mList = Object.entries(methods).sort((a, b) => b[1] - a[1]);
+                const mMax = Math.max(1, ...mList.map((m) => m[1]));
+                return mList.length === 0 ? (
+                  <div className="text-sm glass-text-muted py-8 text-center">No payments yet</div>
+                ) : (
+                  <div className="space-y-3">
+                    {mList.map(([m, amt]) => (
+                      <div key={m} className="flex items-center gap-3">
+                        <div className="w-28 text-xs glass-text-muted truncate">{m}</div>
+                        <div className="flex-1 h-3 rounded-full bg-white/5 overflow-hidden">
+                          <div className="h-full rounded-full bg-sky-500" style={{ width: `${(amt / mMax) * 100}%` }} />
+                        </div>
+                        <div className="w-24 text-right text-sm glass-text-primary font-medium">{fmtMoney(amt, "RM")}</div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </Card>
+            <Card title="Receivables Mix">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-20 text-xs glass-text-muted">Current</div>
+                  <div className="flex-1 h-3 rounded-full bg-white/5 overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Object.values(agingBuckets).reduce((a, b) => a + b, 0) ? (agingBuckets.current / Object.values(agingBuckets).reduce((a, b) => a + b, 0)) * 100 : 0}%` }} />
+                  </div>
+                  <div className="w-28 text-right text-sm glass-text-primary font-medium">{fmtMoney(agingBuckets.current, "RM")}</div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-20 text-xs glass-text-muted">Overdue</div>
+                  <div className="flex-1 h-3 rounded-full bg-white/5 overflow-hidden">
+                    <div className="h-full rounded-full bg-rose-500" style={{ width: `${Object.values(agingBuckets).reduce((a, b) => a + b, 0) ? ((Object.values(agingBuckets).reduce((a, b) => a + b, 0) - agingBuckets.current) / Object.values(agingBuckets).reduce((a, b) => a + b, 0)) * 100 : 0}%` }} />
+                  </div>
+                  <div className="w-28 text-right text-sm glass-text-primary font-medium">{fmtMoney(Object.values(agingBuckets).reduce((a, b) => a + b, 0) - agingBuckets.current, "RM")}</div>
+                </div>
+                <div className="pt-2">
+                  <button className="btn-secondary !py-1 !px-3 text-xs" onClick={() => setView("aging")}>Open Aging Report</button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
+
+      {/* New Invoice Modal */}
+      {isNew && (
+        <Modal title="New Invoice" onClose={() => setIsNew(false)}>
+          <InvoiceForm invoice={edit || { ...EMPTY }} onChange={setEdit} onSave={() => edit && handleSave(edit)} onCancel={() => { setEdit(null); setIsNew(false); }} />
+        </Modal>
+      )}
+
+      {/* Edit Invoice Modal */}
+      {edit && !isNew && (
+        <Modal title="Edit Invoice" onClose={() => setEdit(null)}>
+          <InvoiceForm invoice={edit} onChange={setEdit} onSave={() => handleSave(edit)} onCancel={() => setEdit(null)} />
+        </Modal>
+      )}
+
+      {/* Payment Modal */}
+      {payInv && (
+        <Modal title="Record Payment" onClose={() => setPayInv(null)}>
+          <PaymentForm
+            invoice={payInv}
+            onSave={(amount, date, method, reference) => handlePayment(payInv, amount, date, method, reference)}
+            onCancel={() => setPayInv(null)}
+          />
+        </Modal>
+      )}
+
+      {/* Invoice Detail Drawer */}
+      {drawerInv && (
+        <Modal title={drawerInv.invoiceNo} onClose={() => setDrawerInv(null)}>
+          <div className="space-y-3">
+            <Badge tone={statusTone(effectiveStatus(drawerInv))}>{STATUS_LABEL[effectiveStatus(drawerInv)]}</Badge>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div><span className="glass-text-muted">Customer:</span> <span className="glass-text-primary">{drawerInv.supplier}</span></div>
+              <div><span className="glass-text-muted">Issued:</span> <span className="glass-text-primary">{drawerInv.createdAt ? new Date(drawerInv.createdAt).toLocaleDateString() : "—"}</span></div>
+              <div><span className="glass-text-muted">Due:</span> <span className="glass-text-primary">{drawerInv.dueDate || "—"}</span></div>
+              <div><span className="glass-text-muted">Invoice Amount:</span> <span className="glass-text-primary">{fmtMoney(drawerInv.total, drawerInv.currency)}</span></div>
+              <div><span className="glass-text-muted">Paid:</span> <span className="glass-text-primary">{fmtMoney(totalPaid(drawerInv), drawerInv.currency)}</span></div>
+              <div><span className="glass-text-muted">Balance:</span> <span className="glass-text-primary font-semibold">{fmtMoney(balance(drawerInv), drawerInv.currency)}</span></div>
+            </div>
+            {balance(drawerInv) > 0 && (
+              <button className="btn-primary w-full" onClick={() => { setDrawerInv(null); setPayInv(drawerInv); }}>Record Payment</button>
+            )}
+            <div className="text-sm font-semibold glass-text-primary pt-2">Payment History</div>
+            {(drawerInv.payments || []).length === 0 ? (
+              <div className="text-sm glass-text-muted py-4 text-center">No payments recorded</div>
+            ) : (
+              <div className="space-y-2">
+                {(drawerInv.payments || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).map((p) => (
+                  <div key={p.id} className="glass-ambient rounded-lg p-3">
+                    <div className="flex justify-between">
+                      <span className="text-emerald-400 font-semibold">{fmtMoney(p.amount, drawerInv.currency)}</span>
+                      <span className="text-xs glass-text-muted">{p.date ? new Date(p.date).toLocaleDateString() : "—"}</span>
+                    </div>
+                    <div className="text-xs glass-text-muted mt-1">{p.method} {p.reference ? `· ${p.reference}` : ""}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* New Invoice Button */}
+      <button
+        className="fixed bottom-6 right-6 btn-primary shadow-lg"
+        onClick={() => { setEdit({ ...EMPTY }); setIsNew(true); }}
+      >
+        + New Invoice
+      </button>
+    </div>
+  );
+}
+
+function InvoiceForm({ invoice, onChange, onSave, onCancel }: { invoice: Inv; onChange: (v: Inv) => void; onSave: () => void; onCancel: () => void }) {
+  const set = (k: keyof Inv, v: any) => onChange({ ...invoice, [k]: v });
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Invoice Number"><input className="input" value={invoice.invoiceNo} onChange={(e) => set("invoiceNo", e.target.value)} placeholder="INV-2026-0001" /></Field>
+        <Field label="Customer"><input className="input" value={invoice.supplier} onChange={(e) => set("supplier", e.target.value)} placeholder="Customer name" /></Field>
+        <Field label="Issue Date"><input className="input" type="date" value={invoice.createdAt ? new Date(invoice.createdAt).toISOString().slice(0, 10) : ""} onChange={(e) => set("createdAt", new Date(e.target.value).getTime())} /></Field>
+        <Field label="Due Date"><input className="input" type="date" value={invoice.dueDate} onChange={(e) => set("dueDate", e.target.value)} /></Field>
+        <Field label="Amount (RM)"><input className="input" type="number" step="0.01" value={invoice.total} onChange={(e) => set("total", Number(e.target.value))} /></Field>
+        <Field label="Status">
+          <select className="input" value={invoice.paymentStatus} onChange={(e) => set("paymentStatus", e.target.value)}>
+            <option value="UNPAID">Pending</option>
+            <option value="PART-PAID">Partial</option>
+            <option value="PAID">Paid</option>
+          </select>
+        </Field>
+      </div>
+      <div className="flex gap-2 justify-end pt-2">
+        <button className="btn-secondary" onClick={onCancel}>Cancel</button>
+        <button className="btn-primary" onClick={onSave}>Save Invoice</button>
+      </div>
+    </div>
+  );
+}
+
+function PaymentForm({ invoice, onSave, onCancel }: { invoice: Inv; onSave: (amount: number, date: string, method: string, reference: string) => void; onCancel: () => void }) {
+  const [amount, setAmount] = useState(balance(invoice));
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState("Bank Transfer");
+  const [reference, setReference] = useState("");
+  return (
+    <div className="space-y-3">
+      <div className="glass-ambient rounded-lg p-3 text-sm">
+        Invoice <b>{invoice.invoiceNo}</b> · {invoice.supplier}<br />
+        Outstanding balance: <b className="text-rose-400">{fmtMoney(balance(invoice), invoice.currency)}</b>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Amount (RM)"><input className="input" type="number" step="0.01" value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></Field>
+        <Field label="Payment Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </div>
+      <Field label="Method">
+        <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
+          <option>Bank Transfer</option>
+          <option>Cheque</option>
+          <option>Cash</option>
+          <option>Credit Card</option>
+          <option>FPX</option>
+        </select>
+      </Field>
+      <Field label="Reference (optional)"><input className="input" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Transaction / cheque no." /></Field>
+      <div className="flex gap-2 justify-end pt-2">
+        <button className="btn-secondary" onClick={onCancel}>Cancel</button>
+        <button className="btn-primary" onClick={() => onSave(amount, date, method, reference)}>Record Payment</button>
+      </div>
+    </div>
+  );
+}
