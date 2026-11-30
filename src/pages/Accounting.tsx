@@ -150,17 +150,29 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
   }, [invoices, today]);
 
   const handleSave = async (inv: Inv) => {
-    const now = Date.now();
-    const payload = { ...inv, updatedAt: now };
-    if (inv.id) {
-      await dbUpdate(`invoices/${inv.id}`, payload);
-    } else {
-      payload.invoiceNo = payload.invoiceNo || `INV-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(4, "0")}`;
-      payload.createdAt = now;
-      await dbPush("invoices", payload);
+    try {
+      const now = Date.now();
+      const payload = { ...inv, updatedAt: now };
+      if (inv.id) {
+        await dbUpdate(`invoices/${inv.id}`, payload);
+      } else {
+        payload.invoiceNo = payload.invoiceNo || `INV-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(4, "0")}`;
+        payload.createdAt = now;
+        await dbPush("invoices", payload);
+      }
+      // Refresh invoices from db
+      setInvoices((prev) => {
+        if (inv.id) {
+          return prev.map((i) => (i.id === inv.id ? { ...payload } : i));
+        }
+        return [...prev, { ...payload }];
+      });
+      setEdit(null);
+      setIsNew(false);
+    } catch (err) {
+      console.error("Save error:", err);
+      alert("Failed to save invoice. Please try again.");
     }
-    setEdit(null);
-    setIsNew(false);
   };
 
 
