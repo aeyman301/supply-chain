@@ -101,8 +101,8 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
           pdfName: file.name,
           createdAt: Date.now(),
         };
-        await dbPush("invoices", newInv);
-        setInvoices((prev) => [...prev, newInv]);
+        setEdit(newInv);
+        setIsNew(true);
       };
       reader.readAsDataURL(file);
     } catch (err) {
