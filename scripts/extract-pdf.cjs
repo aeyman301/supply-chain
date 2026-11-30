@@ -1,5 +1,5 @@
 const fs = require('fs');
-const path = 'C:/Users/user/Desktop/ISUZU - INV 206237.pdf';
+const path = 'C:/Users/user/Downloads/4566_001.pdf';
 const buf = fs.readFileSync(path);
 const uint8 = new Uint8Array(buf);
 console.log('File size:', buf.length);

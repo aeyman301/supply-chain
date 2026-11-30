@@ -59,12 +59,20 @@ export function parseInvoiceFromText(text: string): {
   if (invMatch) result.invoiceNo = invMatch[1].trim();
 
   // Try to extract total amount - look for various patterns
-  // Pattern 1: "Total" followed by currency and number
-  let totalMatch = text.match(/(?:Total|Grand Total|Amount Due|Total Amount|Net Total|Total Due)[\s:]*[\$RM]*\s*([\d,]+\.?\d*)/i);
+  // Pattern 1: "Total" followed by a number (handle extra spaces from OCR)
+  // Match "Total" then skip any non-numeric chars (except spaces) and capture the number
+  let totalMatch = text.match(/Total\s+(?:USD\s+)?([\d,]+\.\d{2})/i);
+  if (!totalMatch) {
+    // Try without requiring 2 decimal places
+    totalMatch = text.match(/Total\s+(?:USD\s+)?([\d,]+\.?\d*)/i);
+  }
   if (totalMatch) {
-    result.total = parseFloat(totalMatch[1].replace(/,/g, ""));
-  } else {
-    // Pattern 2: Look for the largest number that looks like a price
+    const val = parseFloat(totalMatch[1].replace(/,/g, ""));
+    if (!isNaN(val) && val > 0) result.total = val;
+  }
+  
+  // Pattern 2: If total not found or is 0, look for the largest currency-like number
+  if (!result.total || result.total === 0) {
     const numbers = text.match(/[\d,]+\.\d{2}/g);
     if (numbers && numbers.length > 0) {
       const parsed = numbers.map((n) => parseFloat(n.replace(/,/g, "")));
@@ -76,9 +84,14 @@ export function parseInvoiceFromText(text: string): {
   const poMatch = text.match(/(?:PO|Purchase Order|P\/O|PO No|PO Number)[\s:#]*([A-Z0-9-]+)/i);
   if (poMatch) result.poNo = poMatch[1].trim();
 
-  // Try to extract supplier name
-  const supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From|Sold By)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
-  if (supplierMatch) result.supplier = supplierMatch[1].trim();
+  // Try to extract supplier name - look for company name patterns
+  // First try labeled patterns
+  let supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From|Sold By|Customer)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
+  if (!supplierMatch) {
+    // Try to find company name with SDN BHD, LTD, etc.
+    supplierMatch = text.match(/([A-Z][A-Za-z\s&.,]*(?:SDN|BHD|LTD|LLC|INC|CORP|CO\.?|TECHNOLOGIES|INDUSTRIES|ENTERPRISE)[A-Za-z\s&.,]*)/i);
+  }
+  if (supplierMatch) result.supplier = supplierMatch[1].trim().replace(/\s+/g, " ");
 
   // Try to extract due date
   const dateMatch = text.match(/(?:Due Date|Due|Payment Due|Due:)[\s:]*([\d]{1,2}[\/\-\.][\d]{1,2}[\/\-\.][\d]{2,4})/i);
