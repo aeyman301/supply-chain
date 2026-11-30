@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useRef, useMemo } from "react";
 import { Card, Stat, Badge, SearchBox, Modal, Field, DataTable } from "../components/ui";
 import { fmtMoney } from "../lib/format";
 import { dbPush, dbUpdate } from "../lib/db";
@@ -62,7 +62,33 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
   // Sync with db
   if (invoices !== db.invoices) setInvoices(db.invoices as Inv[]);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const today = new Date().toISOString().slice(0, 10);
+
+  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== "application/pdf") {
+      alert("Please select a PDF file");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64 = reader.result as string;
+      const newInv: Inv = {
+        ...EMPTY,
+        invoiceNo: file.name.replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 40) || `INV-${Date.now()}`,
+        supplier: "",
+        pdfUrl: base64,
+        pdfName: file.name,
+        createdAt: Date.now(),
+      };
+      await dbPush("invoices", newInv);
+      setInvoices((prev) => [...prev, newInv]);
+    };
+    reader.readAsDataURL(file);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
   const totals = useMemo(() => {
     let total = 0, paid = 0, out = 0, over = 0, overCount = 0;
@@ -148,6 +174,21 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
         <div>
           <h1 className="text-xl font-bold">{VIEW_META[view][0]}</h1>
           <p className="text-sm glass-text-muted">{VIEW_META[view][1]}</p>
+        </div>
+        <div className="flex gap-2 items-center">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf"
+            className="hidden"
+            onChange={handlePdfUpload}
+          />
+          <button
+            className="btn-secondary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            📄 Upload PDF Invoice
+          </button>
         </div>
       </div>
 
@@ -445,6 +486,11 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
             </div>
             {balance(drawerInv) > 0 && (
               <button className="btn-primary w-full" onClick={() => { setDrawerInv(null); setPayInv(drawerInv); }}>Record Payment</button>
+            )}
+            {drawerInv.pdfUrl && (
+              <a href={drawerInv.pdfUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary w-full text-center block">
+                📄 View PDF Invoice
+              </a>
             )}
             <div className="text-sm font-semibold glass-text-primary pt-2">Payment History</div>
             {(drawerInv.payments || []).length === 0 ? (

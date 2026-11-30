@@ -14,6 +14,8 @@ export interface Invoice {
   dueDate: string;
   bankSlipRef: string;
   remarks: string;
+  pdfUrl?: string;
+  pdfName?: string;
   createdAt?: number;
   updatedAt?: number;
 }
