@@ -1,43 +1,44 @@
-import * as pdfjsLib from "pdfjs-dist";
+import { extractText, registerImageDecoders } from "unpdf";
 import Tesseract from "tesseract.js";
 
-// Set worker source
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url
-).toString();
-
 export async function extractPdfText(file: File): Promise<string> {
+  registerImageDecoders();
   const arrayBuffer = await file.arrayBuffer();
+  const bufferCopy = arrayBuffer.slice(0);
+  try {
+    const { text } = await extractText(bufferCopy, { mergePages: true });
+    if (text && text.trim().length > 20) {
+      return text;
+    }
+  } catch (e) {
+    // fall through to OCR
+  }
+  // OCR fallback
+  const pdfjsLib = await import("pdfjs-dist");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    "pdfjs-dist/build/pdf.worker.min.mjs",
+    import.meta.url
+  ).toString();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = "";
-
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
-    const textContent = await page.getTextContent();
-    const pageText = textContent.items
-      .map((item: any) => item.str)
-      .join(" ");
-
-    if (pageText.trim().length > 20) {
-      // Text-based PDF
-      fullText += pageText + "\n";
-    } else {
-      // Scanned PDF - use OCR
-      const viewport = page.getViewport({ scale: 2 });
-      const canvas = document.createElement("canvas");
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
+    const viewport = page.getViewport({ scale: 2 });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) continue;
+    try {
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-      const { data: { text } } = await Tesseract.recognize(canvas, "eng", {
-        logger: () => {},
-      });
-      fullText += text + "\n";
+    } catch (e) {
+      console.warn("Render failed for page", i, e);
+      continue;
     }
+    const { data: { text } } = await Tesseract.recognize(canvas, "eng", { logger: () => {} });
+    fullText += text + "\n";
   }
-
+  if (!fullText.trim()) throw new Error("No text could be extracted (possibly JBig2 scanned PDF)");
   return fullText;
 }
 
@@ -54,29 +55,24 @@ export function parseInvoiceFromText(text: string): {
 } {
   const result: any = {};
 
-  // Try to extract invoice number
-  const invMatch = text.match(/(?:INV|Invoice|Invoice No|Invoice Number|Inv\.?)[\s:#]*([A-Z0-9-]+)/i);
+  // Try to extract invoice number (longer patterns first)
+  const invMatch = text.match(/(?:Invoice Number|Invoice No|Invoice|INV\.?)[\s:#]*([A-Z0-9-]+)/i);
   if (invMatch) result.invoiceNo = invMatch[1].trim();
 
-  // Try to extract total amount - look for various patterns
-  // Pattern 1: "Total" followed by a number (handle extra spaces from OCR)
-  // Match "Total" then skip any non-numeric chars (except spaces) and capture the number
-  let totalMatch = text.match(/Total\s+(?:USD\s+)?([\d,]+\.\d{2})/i);
-  if (!totalMatch) {
-    // Try without requiring 2 decimal places
-    totalMatch = text.match(/Total\s+(?:USD\s+)?([\d,]+\.?\d*)/i);
+  // Collect all Total-adjacent numbers and pick the largest (avoids matching subtotals/qty)
+  const totalRegex = /(?:Grand\s*Total|Total\s*(?:Amount|Due)?|Amount\s*Due)[^\d]*([\d,]+\.\d{2})/gi;
+  const matches = [...text.matchAll(totalRegex)];
+  if (matches.length) {
+    const vals = matches.map((m) => parseFloat(m[1].replace(/,/g, ""))).filter((n) => !isNaN(n) && n > 0);
+    if (vals.length) result.total = Math.max(...vals);
   }
-  if (totalMatch) {
-    const val = parseFloat(totalMatch[1].replace(/,/g, ""));
-    if (!isNaN(val) && val > 0) result.total = val;
-  }
-  
-  // Pattern 2: If total not found or is 0, look for the largest currency-like number
-  if (!result.total || result.total === 0) {
-    const numbers = text.match(/[\d,]+\.\d{2}/g);
-    if (numbers && numbers.length > 0) {
-      const parsed = numbers.map((n) => parseFloat(n.replace(/,/g, "")));
-      result.total = Math.max(...parsed);
+  // Fallback: any Total-adjacent number without decimals
+  if (!result.total) {
+    const totalRegex2 = /(?:Grand\s*Total|Total\s*(?:Amount|Due)?|Amount\s*Due)[^\d]*([\d,]+\.?\d*)/gi;
+    const matches2 = [...text.matchAll(totalRegex2)];
+    if (matches2.length) {
+      const vals2 = matches2.map((m) => parseFloat(m[1].replace(/,/g, ""))).filter((n) => !isNaN(n) && n > 0);
+      if (vals2.length) result.total = Math.max(...vals2);
     }
   }
 
@@ -84,14 +80,19 @@ export function parseInvoiceFromText(text: string): {
   const poMatch = text.match(/(?:PO|Purchase Order|P\/O|PO No|PO Number)[\s:#]*([A-Z0-9-]+)/i);
   if (poMatch) result.poNo = poMatch[1].trim();
 
-  // Try to extract supplier name - look for company name patterns
-  // First try labeled patterns
-  let supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From|Sold By|Customer)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
-  if (!supplierMatch) {
-    // Try to find company name with SDN BHD, LTD, etc.
-    supplierMatch = text.match(/([A-Z][A-Za-z\s&.,]*(?:SDN|BHD|LTD|LLC|INC|CORP|CO\.?|TECHNOLOGIES|INDUSTRIES|ENTERPRISE)[A-Za-z\s&.,]*)/i);
+  // Try to extract supplier/customer - prefer known customer names
+  const knownCustomers = ["ASSB", "ISUZU", "PGMSB", "PMSB", "PSSB", "SMI"];
+  const lowerText = text.toLowerCase();
+  const foundCustomer = knownCustomers.find((c) => lowerText.includes(c.toLowerCase()));
+  if (foundCustomer) {
+    result.supplier = foundCustomer;
+  } else {
+    let supplierMatch = text.match(/(?:From|Supplier|Vendor|Bill From|Sold By|Customer)[\s:]*([A-Za-z\s&.,]+?)(?:\n|$)/i);
+    if (!supplierMatch) {
+      supplierMatch = text.match(/([A-Z][A-Za-z\s&.,]*(?:SDN|BHD|LTD|LLC|INC|CORP|CO\.?|TECHNOLOGIES|INDUSTRIES|ENTERPRISE)[A-Za-z\s&.,]*)/i);
+    }
+    if (supplierMatch) result.supplier = supplierMatch[1].trim().replace(/\s+/g, " ");
   }
-  if (supplierMatch) result.supplier = supplierMatch[1].trim().replace(/\s+/g, " ");
 
   // Try to extract due date
   const dateMatch = text.match(/(?:Due Date|Due|Payment Due|Due:)[\s:]*([\d]{1,2}[\/\-\.][\d]{1,2}[\/\-\.][\d]{2,4})/i);
@@ -109,5 +110,16 @@ export function parseInvoiceFromText(text: string): {
   const priceMatch = text.match(/(?:Unit Price|Price|Rate)[\s:]*[\$RM]*\s*([\d,]+\.?\d*)/i);
   if (priceMatch) result.unitPrice = parseFloat(priceMatch[1].replace(/,/g, ""));
 
+  // Fallback: largest currency-like number excluding invoice number
+  if (!result.total) {
+    const numbers = text.match(/[\d,]+\.\d{2}/g);
+    if (numbers && numbers.length > 0) {
+      const invNo = result.invoiceNo || "";
+      const candidates = numbers
+        .map((n) => parseFloat(n.replace(/,/g, "")))
+        .filter((n) => !isNaN(n) && n > 0 && String(n) !== invNo);
+      if (candidates.length) result.total = Math.max(...candidates);
+    }
+  }
   return result;
 }

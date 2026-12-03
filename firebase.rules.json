@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "$node": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "users": {
+      ".read": "root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+        ".write": "root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === $uid && !data.exists() && auth.token.email === 'it@pnatech.com.my')"
+      }
+    },
+    "leaveApplications": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'hr' || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'hr' || root.child('users').child(auth.uid).child('role').val() === 'admin')"
+    },
+    "inOutRecords": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'hr' || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'hr' || root.child('users').child(auth.uid).child('role').val() === 'admin')"
+    },
+    "invoices": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'accounting' || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'accounting' || root.child('users').child(auth.uid).child('role').val() === 'admin')"
+    }
+  }
+}

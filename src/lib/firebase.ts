@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getDatabase } from "firebase/database";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyDYF--dL7Yv9TylCOlVGiV3iviaaiqFJ5c",
   authDomain: "supply-chain-88a2e.firebaseapp.com",
   databaseURL:

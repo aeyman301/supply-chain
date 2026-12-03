@@ -4,6 +4,7 @@ import { dbSet } from "../lib/db";
 import { monthLabel } from "../lib/format";
 import { DEFAULT_SETTINGS, effectiveMonthlySeries, type Settings } from "../types";
 import type { DbData } from "../db-context";
+import OpenWAConfig from "./OpenWAConfig";
 
 function addMonths(ym: string, n: number): string {
   const [y, m] = ym.split("-").map(Number);
@@ -59,19 +60,19 @@ export default function SettingsPage({ db }: { db: DbData }) {
       <Card>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Company name">
-            <input className="input" value={draft.companyName} onChange={(e) => setDraft({ ...draft, companyName: e.target.value })} />
+            <input className="glass-input" value={draft.companyName} onChange={(e) => setDraft({ ...draft, companyName: e.target.value })} />
           </Field>
           <Field label="Plan month">
-            <input type="month" className="input" value={draft.planMonth} onChange={(e) => setDraft({ ...draft, planMonth: e.target.value })} />
+            <input type="month" className="glass-input" value={draft.planMonth} onChange={(e) => setDraft({ ...draft, planMonth: e.target.value })} />
           </Field>
           <Field label="Buffer weeks (safety stock)">
-            <input type="number" className="input" value={draft.bufferWeeks} onChange={(e) => setDraft({ ...draft, bufferWeeks: +e.target.value })} />
+            <input type="number" className="glass-input" value={draft.bufferWeeks} onChange={(e) => setDraft({ ...draft, bufferWeeks: +e.target.value })} />
           </Field>
           <Field label="JPY → RM rate">
-            <input type="number" step="0.0001" className="input" value={draft.jpyRate} onChange={(e) => setDraft({ ...draft, jpyRate: +e.target.value })} />
+            <input type="number" step="0.0001" className="glass-input" value={draft.jpyRate} onChange={(e) => setDraft({ ...draft, jpyRate: +e.target.value })} />
           </Field>
           <Field label="USD → RM rate">
-            <input type="number" step="0.01" className="input" value={draft.usdRate} onChange={(e) => setDraft({ ...draft, usdRate: +e.target.value })} />
+            <input type="number" step="0.01" className="glass-input" value={draft.usdRate} onChange={(e) => setDraft({ ...draft, usdRate: +e.target.value })} />
           </Field>
         </div>
 
@@ -96,18 +97,18 @@ export default function SettingsPage({ db }: { db: DbData }) {
           {draft.horizonAutoRoll ? (
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm text-slate-400">Plan</span>
-              <button className="btn-secondary !px-3" onClick={() => setDraft({ ...draft, horizonMonths: Math.max(1, (draft.horizonMonths ?? 12) - 1) })}>
+              <button className="glass-btn-secondary !px-3" onClick={() => setDraft({ ...draft, horizonMonths: Math.max(1, (draft.horizonMonths ?? 12) - 1) })}>
                 −
               </button>
               <input
                 type="number"
                 min={1}
                 max={24}
-                className="input !w-16 text-center"
+                className="glass-input !w-16 text-center"
                 value={draft.horizonMonths ?? 12}
                 onChange={(e) => setDraft({ ...draft, horizonMonths: Math.min(24, Math.max(1, +e.target.value || 1)) })}
               />
-              <button className="btn-secondary !px-3" onClick={() => setDraft({ ...draft, horizonMonths: Math.min(24, (draft.horizonMonths ?? 12) + 1) })}>
+              <button className="glass-btn-secondary !px-3" onClick={() => setDraft({ ...draft, horizonMonths: Math.min(24, (draft.horizonMonths ?? 12) + 1) })}>
                 +
               </button>
               <span className="text-sm text-slate-400">months ahead</span>
@@ -115,7 +116,7 @@ export default function SettingsPage({ db }: { db: DbData }) {
                 {[6, 10, 12].map((n) => (
                   <button
                     key={n}
-                    className={`btn-secondary !py-1 !px-2 text-xs ${(draft.horizonMonths ?? 12) === n ? "!border-sky-500 !text-sky-300" : ""}`}
+                    className={`glass-btn-secondary !py-1 !px-2 text-xs ${(draft.horizonMonths ?? 12) === n ? "!border-sky-500 !text-sky-300" : ""}`}
                     onClick={() => setDraft({ ...draft, horizonMonths: n })}
                   >
                     {n}M
@@ -128,25 +129,25 @@ export default function SettingsPage({ db }: { db: DbData }) {
               <Field label="Start month">
                 <input
                   type="month"
-                  className="input"
+                  className="glass-input"
                   value={draft.monthlySeries[0] ?? ""}
                   onChange={(e) => setHorizonFrom(e.target.value, draft.monthlySeries.length)}
                 />
               </Field>
               <Field label="Number of months">
                 <div className="flex items-center gap-2">
-                  <button className="btn-secondary !px-3" onClick={() => setHorizonFrom(draft.monthlySeries[0] ?? start, draft.monthlySeries.length - 1)}>
+                  <button className="glass-btn-secondary !px-3" onClick={() => setHorizonFrom(draft.monthlySeries[0] ?? start, draft.monthlySeries.length - 1)}>
                     −
                   </button>
                   <input
                     type="number"
                     min={1}
                     max={24}
-                    className="input !w-16 text-center"
+                    className="glass-input !w-16 text-center"
                     value={draft.monthlySeries.length}
                     onChange={(e) => setHorizonFrom(draft.monthlySeries[0] ?? start, +e.target.value)}
                   />
-                  <button className="btn-secondary !px-3" onClick={() => setHorizonFrom(draft.monthlySeries[0] ?? start, draft.monthlySeries.length + 1)}>
+                  <button className="glass-btn-secondary !px-3" onClick={() => setHorizonFrom(draft.monthlySeries[0] ?? start, draft.monthlySeries.length + 1)}>
                     +
                   </button>
                 </div>
@@ -172,35 +173,35 @@ export default function SettingsPage({ db }: { db: DbData }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Registered company name">
               <input
-                className="input"
+                className="glass-input"
                 value={draft.companyLegalName ?? ""}
                 onChange={(e) => setDraft({ ...draft, companyLegalName: e.target.value })}
               />
             </Field>
             <Field label="Registration no.">
               <input
-                className="input"
+                className="glass-input"
                 value={draft.companyRegNo ?? ""}
                 onChange={(e) => setDraft({ ...draft, companyRegNo: e.target.value })}
               />
             </Field>
             <Field label="PR form code (bottom right)">
               <input
-                className="input font-mono"
+                className="glass-input font-mono"
                 value={draft.prFooterCode ?? ""}
                 onChange={(e) => setDraft({ ...draft, prFooterCode: e.target.value })}
               />
             </Field>
             <Field label="MR form code (bottom right)">
               <input
-                className="input font-mono"
+                className="glass-input font-mono"
                 value={draft.mrFooterCode ?? ""}
                 onChange={(e) => setDraft({ ...draft, mrFooterCode: e.target.value })}
               />
             </Field>
             <Field label="Logo URL">
               <input
-                className="input"
+                className="glass-input"
                 value={draft.prLogoUrl ?? ""}
                 onChange={(e) => setDraft({ ...draft, prLogoUrl: e.target.value })}
               />
@@ -208,7 +209,7 @@ export default function SettingsPage({ db }: { db: DbData }) {
             <div className="md:col-span-2">
               <Field label="Registered address">
                 <input
-                  className="input"
+                  className="glass-input"
                   value={draft.companyAddress ?? ""}
                   onChange={(e) => setDraft({ ...draft, companyAddress: e.target.value })}
                 />
@@ -218,7 +219,7 @@ export default function SettingsPage({ db }: { db: DbData }) {
         </div>
 
         <div className="mt-4 flex items-center gap-3">
-          <button className="btn-primary" onClick={save}>
+          <button className="glass-btn-primary" onClick={save}>
             Save Settings
           </button>
           {saved && <span className="text-emerald-400 text-sm">Saved ✔</span>}
@@ -234,6 +235,8 @@ export default function SettingsPage({ db }: { db: DbData }) {
           </div>
         </div>
       </Card>
+
+      <OpenWAConfig />
     </div>
   );
 }

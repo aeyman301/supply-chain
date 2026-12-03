@@ -447,7 +447,21 @@ html.light {
     }
   }
 
-  /* --- Fallback for no backdrop-filter support --- */
+  /* --- Mobile performance: drop expensive blur --- */
+  @media (max-width: 768px) {
+    .glass-primary,
+    .glass-elevated,
+    .glass-modal,
+    .glass-ambient,
+    [class*="glass-"] {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    .animate-gradient-shift,
+    .glass-page::before {
+      animation: none !important;
+    }
+  }
   /* Modern browsers all support backdrop-filter; fallback handled via @supports in base CSS if needed */
 
   /* --- Text shadow utility --- */

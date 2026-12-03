@@ -21,12 +21,15 @@ type Inv = Invoice & { payments?: Payment[] };
 const STATUS_LABEL: Record<string, string> = { paid: "Paid", partial: "Partial", pending: "Pending", overdue: "Overdue" };
 
 function totalPaid(inv: Inv): number {
+  if (inv.paymentStatus === "PAID") return Number(inv.total) || 0;
   return (inv.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
 }
 function balance(inv: Inv): number {
   return Math.max(0, Number(inv.total) - totalPaid(inv));
 }
 function effectiveStatus(inv: Inv): string {
+  if (inv.paymentStatus === "PAID") return "paid";
+  if (inv.paymentStatus === "PART-PAID") return "partial";
   const bal = balance(inv);
   if (bal <= 0.005) return "paid";
   if (inv.dueDate && inv.dueDate < new Date().toISOString().slice(0, 10)) return "overdue";
@@ -61,6 +64,11 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
   }, [initialView]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState("PAID");
+  const [parsingPdf, setParsingPdf] = useState(false);
+  const [customerFilter, setCustomerFilter] = useState<string[]>([]);
+  const [showCustomerMenu, setShowCustomerMenu] = useState(false);
   const [edit, setEdit] = useState<Inv | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [payInv, setPayInv] = useState<Inv | null>(null);
@@ -74,41 +82,49 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
 
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type !== "application/pdf") {
-      alert("Please select a PDF file");
-      return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setParsingPdf(true);
+    for (const file of files) {
+      if (file.type !== "application/pdf") continue;
+      try {
+        const text = await extractPdfText(file);
+        const parsed = parseInvoiceFromText(text);
+        if (!parsed.total) {
+          alert(`Could not extract amount from ${file.name}. Skipping (JBig2/scanned PDF unsupported).`);
+          continue;
+        }
+        const nameMatch = file.name.match(/^([A-Za-z]+)\s*-\s*INV\s+([^\s.]+)/i);
+        const reader = new FileReader();
+        await new Promise<void>((resolve) => {
+          reader.onload = async () => {
+            const base64 = reader.result as string;
+            const newInv: Inv = {
+              ...EMPTY,
+              invoiceNo: (nameMatch ? nameMatch[2] : "") || (/^\d+$/.test(file.name.replace(/\.pdf$/i, "").trim()) ? file.name.replace(/\.pdf$/i, "").trim() : "") || parsed.invoiceNo || file.name.replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 40) || `INV-${Date.now()}`,
+              supplier: (nameMatch ? nameMatch[1].toUpperCase() : "") || parsed.supplier || "",
+              poNo: parsed.poNo || "",
+              partNo: parsed.partNo || "",
+              description: parsed.description || "",
+              qty: parsed.qty || 0,
+              unitPrice: parsed.unitPrice || 0,
+              total: parsed.total || 0,
+              dueDate: parsed.dueDate || "",
+              pdfUrl: base64,
+              pdfName: file.name,
+              createdAt: file.lastModified || Date.now(),
+            };
+            await handleSave(newInv);
+            resolve();
+          };
+          reader.readAsDataURL(file);
+        });
+      } catch (err) {
+        console.error("PDF parse error:", err);
+        alert(`Failed to parse ${file.name}. The PDF may be scanned/image-based (JBig2) and unsupported.`);
+      }
     }
-    try {
-      const text = await extractPdfText(file);
-      const parsed = parseInvoiceFromText(text);
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64 = reader.result as string;
-        const newInv: Inv = {
-          ...EMPTY,
-          invoiceNo: parsed.invoiceNo || file.name.replace(/\.pdf$/i, "").replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 40) || `INV-${Date.now()}`,
-          supplier: parsed.supplier || "",
-          poNo: parsed.poNo || "",
-          partNo: parsed.partNo || "",
-          description: parsed.description || "",
-          qty: parsed.qty || 0,
-          unitPrice: parsed.unitPrice || 0,
-          total: parsed.total || 0,
-          dueDate: parsed.dueDate || "",
-          pdfUrl: base64,
-          pdfName: file.name,
-          createdAt: Date.now(),
-        };
-        setEdit(newInv);
-        setIsNew(true);
-      };
-      reader.readAsDataURL(file);
-    } catch (err) {
-      console.error("PDF parse error:", err);
-      alert("Failed to parse PDF. Please try again.");
-    }
+    setParsingPdf(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -130,8 +146,9 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
     const q = search.trim().toLowerCase();
     if (q) list = list.filter((i) => i.invoiceNo.toLowerCase().includes(q) || i.supplier.toLowerCase().includes(q));
     if (statusFilter !== "all") list = list.filter((i) => effectiveStatus(i) === statusFilter);
+    if (customerFilter.length > 0) list = list.filter((i) => customerFilter.includes(i.supplier));
     return list;
-  }, [invoices, search, statusFilter]);
+  }, [invoices, search, statusFilter, customerFilter]);
 
   const agingBuckets = useMemo(() => {
     const buckets = { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0 };
@@ -154,11 +171,15 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
     try {
       const now = Date.now();
       const payload = { ...inv, updatedAt: now };
+      // If marked PAID but no payment recorded, create a full payment entry
+      if (payload.paymentStatus === "PAID" && (!payload.payments || payload.payments.length === 0)) {
+        payload.payments = [{ id: `p_${now}`, amount: Number(payload.total) || 0, date: new Date().toISOString().slice(0, 10), method: "Manual", reference: "" }];
+      }
       if (inv.id) {
         await dbUpdate(`invoices/${inv.id}`, payload);
       } else {
         payload.invoiceNo = payload.invoiceNo || `INV-${new Date().getFullYear()}-${String(invoices.length + 1).padStart(4, "0")}`;
-        payload.createdAt = now;
+        payload.createdAt = payload.createdAt || now;
         await dbPush("invoices", payload);
       }
       // Refresh invoices from db
@@ -186,6 +207,14 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
     setPayInv(null);
   };
 
+  const handleBulkStatus = async () => {
+    for (const id of selected) {
+      const inv = invoices.find((i) => i.id === id);
+      if (inv) await dbUpdate(`invoices/${id}`, { ...inv, paymentStatus: bulkStatus, updatedAt: Date.now() });
+    }
+    setSelected(new Set());
+  };
+
   const statusTone = (s: string) => {
     if (s === "paid") return "ok";
     if (s === "partial") return "warn";
@@ -204,6 +233,9 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
 
   return (
     <div className="space-y-4">
+      {parsingPdf && (
+        <div className="glass-ambient rounded-lg p-3 text-sm text-sky-400 animate-pulse">Parsing invoices, please wait...</div>
+      )}
       {/* Page header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -215,6 +247,7 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
             ref={fileInputRef}
             type="file"
             accept="application/pdf"
+            multiple
             className="hidden"
             onChange={handlePdfUpload}
           />
@@ -307,13 +340,52 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
                 </button>
               ))}
             </div>
+            <div className="relative">
+              <button type="button" className="btn-secondary !py-1 !px-2 text-xs" onClick={() => setShowCustomerMenu((v) => !v)}>
+                Customers {customerFilter.length ? `(${customerFilter.length})` : "(All)"}
+              </button>
+              {showCustomerMenu && (
+                <div className="absolute z-10 mt-1 glass-modal rounded-lg p-2 min-w-[160px] shadow-lg">
+                  {CUSTOMERS.map((c) => (
+                    <label key={c} className="flex items-center gap-2 text-xs py-1 cursor-pointer">
+                      <input type="checkbox" checked={customerFilter.includes(c)} onChange={(e) => {
+                        setCustomerFilter((prev) => e.target.checked ? [...prev, c] : prev.filter((x) => x !== c));
+                      }} />
+                      {c}
+                    </label>
+                  ))}
+                  <button type="button" className="text-xs text-sky-400 mt-1" onClick={() => setCustomerFilter([])}>Clear</button>
+                </div>
+              )}
+            </div>
             <SearchBox value={search} onChange={setSearch} placeholder="Search invoice, customer..." />
           </div>
-          {filteredInvoices.length === 0 ? (
+            {selected.size > 0 && (
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs glass-text-muted">{selected.size} selected</span>
+                <select className="input !py-1 !px-2 text-xs" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+                  <option value="UNPAID">Pending</option>
+                  <option value="PART-PAID">Partial</option>
+                  <option value="PAID">Paid</option>
+                </select>
+                <button className="btn-primary !py-1 !px-3 text-xs" onClick={handleBulkStatus}>Apply Status</button>
+                <button className="btn-secondary !py-1 !px-3 text-xs" onClick={() => setSelected(new Set())}>Clear</button>
+              </div>
+            )}
+            {filteredInvoices.length === 0 ? (
             <div className="text-sm glass-text-muted py-8 text-center">No invoices match your filters</div>
           ) : (
             <DataTable
               columns={[
+                { key: "select", header: "", render: (r: any) => (
+                  <input type="checkbox" checked={selected.has(r.id)} onChange={(e) => {
+                    setSelected((prev) => {
+                      const next = new Set(prev);
+                      if (e.target.checked) next.add(r.id); else next.delete(r.id);
+                      return next;
+                    });
+                  }} />
+                ) },
                 { key: "number", header: "Invoice #", value: (r) => r.invoiceNo },
                 { key: "customer", header: "Customer", value: (r) => r.supplier },
                 { key: "due", header: "Due", value: (r) => r.dueDate },
@@ -533,9 +605,20 @@ export default function AccountingPage({ db, initialView = "dashboard" }: { db: 
               <button className="btn-primary w-full" onClick={() => { setDrawerInv(null); setPayInv(drawerInv); }}>Record Payment</button>
             )}
             {drawerInv.pdfUrl && (
-              <a href={drawerInv.pdfUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary w-full text-center block">
-                📄 View PDF Invoice
-              </a>
+              <button className="btn-secondary w-full text-center block" onClick={() => {
+                try {
+                  const b64 = drawerInv.pdfUrl!.split(",")[1];
+                  const bin = atob(b64);
+                  const bytes = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                  const blob = new Blob([bytes], { type: "application/pdf" });
+                  const url = URL.createObjectURL(blob);
+                  window.open(url, "_blank");
+                  setTimeout(() => URL.revokeObjectURL(url), 10000);
+                } catch {
+                  window.open(drawerInv.pdfUrl!, "_blank");
+                }
+              }}>📄 View PDF Invoice</button>
             )}
             <div className="text-sm font-semibold glass-text-primary pt-2">Payment History</div>
             {(drawerInv.payments || []).length === 0 ? (
@@ -594,6 +677,22 @@ function InvoiceForm({ invoice, onChange, onSave, onCancel }: { invoice: Inv; on
         </Field>
       </div>
       <div className="flex gap-2 justify-end pt-2">
+        {invoice.pdfUrl && (
+          <button type="button" className="btn-secondary" onClick={() => {
+            try {
+              const b64 = invoice.pdfUrl!.split(",")[1];
+              const bin = atob(b64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const blob = new Blob([bytes], { type: "application/pdf" });
+              const url = URL.createObjectURL(blob);
+              window.open(url, "_blank");
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            } catch {
+              window.open(invoice.pdfUrl!, "_blank");
+            }
+          }}>📄 View Invoice</button>
+        )}
         <button className="btn-secondary" onClick={onCancel}>Cancel</button>
         <button className="btn-primary" onClick={(e) => { e.stopPropagation(); onSave(); }}>Save Invoice</button>
       </div>
